@@ -30,6 +30,8 @@ classifiers = [
 
 requires-python = ">=3.10"
 dependencies = [
+    "accelerate==0.26.*",
+    "bitsandbytes==0.42.*",
     "datasets==2.16.*",
     "huggingface-hub==0.20.*",
     "pandas==2.*",
@@ -38,6 +40,7 @@ dependencies = [
     "transformers<5",
     "typer[all]<1",
     "typer-cli",
+    "wheel",
 ]
 
 [project.urls]
@@ -47,12 +50,9 @@ repository = "https://github.com/BramVanroy/poetry-generation.git"
 
 [project.optional-dependencies]
 dev = ["flake8", "black", "isort", "pytest", "pytest-lazy-fixture"]
-vllm = ['vllm==0.2.* ; platform_system != "Windows"']  # Windows currently not supported
-all = ["poetry_gen[dev]", "poetry_gen[vllm]"]
 
 [project.scripts]
-#translate-hf = "dutch_data.scripts.translate_generic:app"
-
+talk = "poetry_gen.scripts.talk:app"
 
 # TOOLS
 [tool.setuptools]
