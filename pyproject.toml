@@ -1,0 +1,84 @@
+[build-system]
+requires = ["setuptools >= 40.6.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "poetry_gen"
+# Do not forget to change in __init__.py too!
+version = "0.0.1"
+authors = [
+    {name = "Bram Vanroy", email = "bramvanroy@hotmail.com"},
+]
+maintainers = [
+    {name = "Bram Vanroy", email = "bramvanroy@hotmail.com"},
+]
+description = "Generating poetry with LLMs"
+readme = "README.md"
+keywords = ["poetry", "computational creativity", "llm"]
+license = {file = "LICENSE"}
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Text Processing",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Operating System :: OS Independent",
+    "License :: OSI Approved :: Apache Software License"
+]
+
+requires-python = ">=3.10"
+dependencies = [
+    "datasets==2.16.*",
+    "huggingface-hub==0.20.*",
+    "pandas==2.*",
+    "torch==2.*",
+    "tqdm",
+    "transformers<5",
+    "typer[all]<1",
+    "typer-cli",
+]
+
+[project.urls]
+homepage = "https://github.com/BramVanroy/poetry-generation"
+documentation = "https://github.com/BramVanroy/poetry-generation"
+repository = "https://github.com/BramVanroy/poetry-generation.git"
+
+[project.optional-dependencies]
+dev = ["flake8", "black", "isort", "pytest", "pytest-lazy-fixture"]
+vllm = ['vllm==0.2.* ; platform_system != "Windows"']  # Windows currently not supported
+all = ["poetry_gen[dev]", "poetry_gen[vllm]"]
+
+[project.scripts]
+#translate-hf = "dutch_data.scripts.translate_generic:app"
+
+
+# TOOLS
+[tool.setuptools]
+include-package-data = true
+license-files = ['LICEN[CS]E*']
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 119
+target-version = ["py310", "py311"]
+
+[tool.isort]
+profile = "black"
+ensure_newline_before_comments = true
+line_length = 119
+default_section = "FIRSTPARTY"
+known_first_party = "poetry_gen"
+lines_after_imports = 2
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore::DeprecationWarning:tensorflow.*:",
+]
+testpaths = ["tests"]
+
+# flake8 is in setup.cfg as it does not support toml:
+# https://github.com/PyCQA/flake8/issues/234
