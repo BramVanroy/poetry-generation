@@ -30,7 +30,7 @@ def talk(
     torch_dtype: Annotated[str, Option(help="torch data type to use when loading the model")] = "auto",
 ):
     """
-    Interactive playground forr querying model's that are available on HuggingFace's model hub
+    Interactive playground for querying models that are available on HuggingFace's model hub
     """
     if not FLASH_ATTN_AVAILABLE:
         use_flash_attention_2 = False
