@@ -2,6 +2,7 @@ import pickle
 from os import PathLike
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from poetry_gen.utils import count_syllables
@@ -46,15 +47,20 @@ class RhymeLogitsProcessor(LogitsProcessor):
         # remove punctuation
         last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
         num_syllables = count_syllables(text)[0]
-        rhyme_letter = self.rhyme_scheme[self.line_idx]
+
+        # If we have exceeded rhyme scheme, force EOS
+        # TODO: will need to improve this for clean-up because we're now already far after the latest rhyme
+        try:
+            rhyme_letter = self.rhyme_scheme[self.line_idx]
+        except IndexError:
+            scores[:, self.tokenizer.eos_token_id] += 200
+            return scores
         rhyme_exists = rhyme_letter in self.rhymes
 
         # Rhyme does not exist yet, so register it
         # Only do so when we're at the position of a rhyme (exact position)
         # but sometimes we miss the exact position with longer subword units that are across the syllable boundaries
         if not rhyme_exists and num_syllables - self.last_rhyme_pos >= self.rhyme_every:
-            self.last_rhyme_pos = num_syllables
-            self.line_idx += 1
             try:
                 # Only take the final coda of the word
                 # TODO: maybe we want to join the tuple for a bigger rhyming coda?
@@ -62,7 +68,10 @@ class RhymeLogitsProcessor(LogitsProcessor):
             except KeyError:
                 # If the word is not in the dictionary, return all but the last token to sample anew
                 print("WORD NOT FOUND", last_word)
-                return scores[:, :-1]
+                return scores[:, :-2]
+            else:
+                self.last_rhyme_pos = num_syllables
+                self.line_idx += 1
 
             print("FOUND NEW RHYME", f"LINE {self.line_idx}", self.rhymes[rhyme_letter], last_word)
         # Try to rhyme when we know what to rhyme with in a position that we have to rhyme
@@ -73,6 +82,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
             rhyming_tokens = self.rhyme2word[rhyme_with[-1]]
             print("TRYING TO RHYME", f"LINE {self.line_idx}", rhyme_with, rhyming_tokens)
             # TODO: implement tokens selection. Should we generate subword tokens for the tokens that rhyme and then
+            # TODO: make sure that the first syllable is not the same as rhyme_with[0]
             # increase their scores?
             # scores[0, rhyme_suffix_tokens] += 100.0
 
