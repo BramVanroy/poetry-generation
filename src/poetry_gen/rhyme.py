@@ -1,7 +1,4 @@
 import pickle
-from collections import defaultdict, Counter
-from itertools import cycle
-from math import floor
 from os import PathLike
 from pathlib import Path
 
@@ -10,11 +7,6 @@ import torch
 from poetry_gen.utils import count_syllables
 from transformers import LogitsProcessor, PreTrainedTokenizer
 
-
-"""
-Tweede laten rijmen, eerste net niet
-Bij missing: meer samplen
-"""
 
 class RhymeLogitsProcessor(LogitsProcessor):
     def __init__(
@@ -34,69 +26,54 @@ class RhymeLogitsProcessor(LogitsProcessor):
 
         self.rhyme_every = rhyme_every
         self.rhyme_scheme = rhyme_scheme
-        self.rhymes = defaultdict(dict)
-        self.rhyme_index_tracker = defaultdict(list)
+        self.rhymes = {}
+        self.last_rhyme_pos = 0
+        self.line_idx = 0
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         """
         TODO: because we do not generate syllables but subword units, we will sometimes miss the exact syllable count
-        multiple and will need to adjust the rhyme index accordingly. So probably revise so that, at least in a first version,
-        the rhyme is recalculated at every step
+        multiple and will need to adjust the rhyme index accordingly. So probably revise so that,
+        at least in a first version the rhyme is recalculated at every step
         TODO: let's start with batch_size=1 for simplicity.
-        Args:
-            input_ids:
-            scores:
-            **kwargs:
-
-        Returns:
-
         """
-        # In the generated sequence, find the token (at the correct distance) that contains the coda to rhyme with
-        # rhyme_coda = get_rhyme_suffix
-        for seq_id, seq_token_ids in enumerate(input_ids):
-            text = self.tokenizer.decode(seq_token_ids)
-            num_syllables = count_syllables(text)[0]
-            print(seq_id, text, num_syllables)
-            # Normal, with an exact multiple
-            time_to_rhyme = num_syllables % self.rhyme_every == 0
+        if input_ids.size(0) != 1:
+            raise ValueError("Only batch_size=1 is supported for now")
 
-            # Sometimes it is possible that we missed the exact multiple with longer words
-            nearest_rhyme_idx = None
-            if not time_to_rhyme:
-                nearest_rhyme_idx = floor(num_syllables / self.rhyme_every)
-                # Check whether the previous rhyme was actually done and recorded
-                time_to_rhyme = nearest_rhyme_idx not in self.rhyme_index_tracker[seq_id]
+        input_ids = input_ids[0].tolist()
+        text = self.tokenizer.decode(input_ids)
+        last_word = text.split()[-1]
+        # remove punctuation
+        last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
+        num_syllables = count_syllables(text)[0]
+        rhyme_letter = self.rhyme_scheme[self.line_idx]
+        rhyme_exists = rhyme_letter in self.rhymes
 
-            if time_to_rhyme:
-                curr_rhyme_index = nearest_rhyme_idx if nearest_rhyme_idx is not None else num_syllables // self.rhyme_every
+        # Rhyme does not exist yet, so register it
+        # Only do so when we're at the position of a rhyme (exact position)
+        # but sometimes we miss the exact position with longer subword units that are across the syllable boundaries
+        if not rhyme_exists and num_syllables - self.last_rhyme_pos >= self.rhyme_every:
+            self.last_rhyme_pos = num_syllables
+            self.line_idx += 1
+            try:
+                # Only take the final coda of the word
+                # TODO: maybe we want to join the tuple for a bigger rhyming coda?
+                self.rhymes[rhyme_letter] = self.word2rhyme[last_word]
+            except KeyError:
+                # If the word is not in the dictionary, return all but the last token to sample anew
+                print("WORD NOT FOUND", last_word)
+                return scores[:, :-1]
 
-                if curr_rhyme_index in self.rhyme_index_tracker[seq_id]:
-                    print("ALREADY RHYMED", curr_rhyme_index, self.rhyme_index_tracker[seq_id], self.rhymes[seq_id])
-                    continue
+            print("FOUND NEW RHYME", f"LINE {self.line_idx}", self.rhymes[rhyme_letter], last_word)
+        # Try to rhyme when we know what to rhyme with in a position that we have to rhyme
+        elif rhyme_exists and num_syllables - self.last_rhyme_pos >= self.rhyme_every - 1:
+            self.last_rhyme_pos = num_syllables
+            self.line_idx += 1
+            rhyme_with = self.rhymes[rhyme_letter]
+            rhyming_tokens = self.rhyme2word[rhyme_with[-1]]
+            print("TRYING TO RHYME", f"LINE {self.line_idx}", rhyme_with, rhyming_tokens)
+            # TODO: implement tokens selection. Should we generate subword tokens for the tokens that rhyme and then
+            # increase their scores?
+            # scores[0, rhyme_suffix_tokens] += 100.0
 
-                rhyme_letter = self.rhyme_scheme[curr_rhyme_index]  # E.g. "A" or "B" if the rhyme scheme is "ABAB"
-                # Find the last word in the text and get its rhyme
-                if rhyme_letter not in self.rhymes[seq_id]:
-                    last_word = text.split()[-1]
-                    # remove punctuation
-                    last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
-                    try:
-                        # Only take the final coda of the word
-                        # TODO: maybe we want to join the tuple for a bigger rhyming coda?
-                        rhyme = self.word2rhyme[last_word][-1]
-                    except KeyError:
-                        # If the word is not in the dictionary, return all but the last token to sample anew
-                        print("WORD NOT FOUND", last_word)
-                        return scores[:, :-1]
-                    self.rhymes[seq_id][rhyme_letter] = rhyme
-                    print("NEW RHYME ADDED", rhyme_letter, rhyme)
-                else:
-                    rhyme = self.rhymes[seq_id][rhyme_letter]  # get the rhyme word from the dictionary
-                    # Increase rhyme score for tokens that match the rhyme
-                    rhyme_suffix_tokens = self.tokenizer.encode(rhyme)
-
-                    print("MUST RHYME", rhyme_letter, rhyme)
-                    scores[seq_id, rhyme_suffix_tokens] += 100.0
-                self.rhyme_index_tracker[seq_id].append(curr_rhyme_index)
-                print(self.rhyme_scheme, curr_rhyme_index, rhyme_letter, self.rhyme_index_tracker[seq_id], self.rhymes[seq_id])
         return scores
