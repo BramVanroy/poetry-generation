@@ -11,6 +11,11 @@ from poetry_gen.utils import count_syllables
 from transformers import LogitsProcessor, PreTrainedTokenizer
 
 
+"""
+Tweede laten rijmen, eerste net niet
+Bij missing: meer samplen
+"""
+
 class RhymeLogitsProcessor(LogitsProcessor):
     def __init__(
         self,
@@ -32,7 +37,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
         self.rhymes = defaultdict(dict)
         self.rhyme_index_tracker = defaultdict(list)
 
-    def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor, **kwargs):
+    def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         """
         TODO: because we do not generate syllables but subword units, we will sometimes miss the exact syllable count
         multiple and will need to adjust the rhyme index accordingly. So probably revise so that, at least in a first version,

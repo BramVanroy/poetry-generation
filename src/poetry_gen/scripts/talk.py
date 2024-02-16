@@ -20,7 +20,7 @@ app = typer.Typer()
 def talk(
     model_name: Annotated[
         str,
-        Argument(help="the model name to use from HuggingFace's model hub (e.g. 'BramVanroy/Llama-2-13b-chat-dutch')"),
+        Argument(help="the model name to use from HuggingFace's model hub (e.g. 'BramVanroy/GEITje-7B-ultra')"),
     ],
     load_in_8bit: Annotated[bool, Option(help="whether to load the model in 8 bit precision")] = False,
     load_in_4bit: Annotated[bool, Option(help="whether to load the model in 4 bit precision")] = False,
