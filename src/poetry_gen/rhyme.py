@@ -2,11 +2,10 @@ import pickle
 from os import PathLike
 from pathlib import Path
 
-import numpy as np
 import torch
 
 from poetry_gen.utils import count_syllables
-from transformers import LogitsProcessor, PreTrainedTokenizer
+from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
 
 
 class RhymeLogitsProcessor(LogitsProcessor):
@@ -87,3 +86,51 @@ class RhymeLogitsProcessor(LogitsProcessor):
             # scores[0, rhyme_suffix_tokens] += 100.0
 
         return scores
+
+
+class RhymeLineStopper(StoppingCriteria):
+    def __init__(self,
+        tokenizer: PreTrainedTokenizer,
+        line_idx: int,
+        rhyme_every: int = 7,  *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.tokenizer = tokenizer
+        self.line_idx = line_idx
+        self.rhyme_every = rhyme_every
+
+    def __call__(self, input_ids: torch.LongTensor, *args, **kwargs):
+        if input_ids.size(0) != 1:
+            raise ValueError("Only batch_size=1 is supported for now")
+
+        input_ids = input_ids[0].tolist()
+        text = self.tokenizer.decode(input_ids)
+        num_syllables = count_syllables(text)[0]
+        return num_syllables >= (self.rhyme_every * self.line_idx)
+
+
+if __name__ == '__main__':
+    from transformers import GPT2LMHeadModel, GPT2Tokenizer, LogitsProcessorList, StoppingCriteriaList
+    model = GPT2LMHeadModel.from_pretrained("gpt2")
+    tokenizer = GPT2Tokenizer.from_pretrained("gpt2")
+    rhyme_every = 7
+    rhyme_logit_processor = RhymeLogitsProcessor(
+        tokenizer,
+        r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
+        r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        rhyme_every=rhyme_every
+    )
+    rhyme_line_stopper = RhymeLineStopper(tokenizer, rhyme_every)
+
+    prompt = "I like to eat apples"
+    encoded = tokenizer(prompt, return_tensors="pt")
+    generated = model.generate(
+        **encoded,
+        logits_processor=LogitsProcessorList([rhyme_logit_processor]),
+        stopping_criteria=StoppingCriteriaList([rhyme_line_stopper]),
+        output_scores=True,
+        return_dict_in_generate=True,
+    )
+
+    print(tokenizer.batch_decode(generated.sequences))
+    print(generated.scores)
