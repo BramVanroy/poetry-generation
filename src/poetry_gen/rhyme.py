@@ -3,7 +3,6 @@ from os import PathLike
 from pathlib import Path
 
 import torch
-
 from poetry_gen.utils import count_syllables
 from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
 
@@ -89,10 +88,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
 
 
 class RhymeLineStopper(StoppingCriteria):
-    def __init__(self,
-        tokenizer: PreTrainedTokenizer,
-        line_idx: int,
-        rhyme_every: int = 7,  *args, **kwargs):
+    def __init__(self, tokenizer: PreTrainedTokenizer, line_idx: int, rhyme_every: int = 7, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.tokenizer = tokenizer
@@ -109,8 +105,9 @@ class RhymeLineStopper(StoppingCriteria):
         return num_syllables >= (self.rhyme_every * self.line_idx)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from transformers import GPT2LMHeadModel, GPT2Tokenizer, LogitsProcessorList, StoppingCriteriaList
+
     model = GPT2LMHeadModel.from_pretrained("gpt2")
     tokenizer = GPT2Tokenizer.from_pretrained("gpt2")
     rhyme_every = 7
@@ -118,7 +115,7 @@ if __name__ == '__main__':
         tokenizer,
         r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
         r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
-        rhyme_every=rhyme_every
+        rhyme_every=rhyme_every,
     )
     rhyme_line_stopper = RhymeLineStopper(tokenizer, rhyme_every)
 

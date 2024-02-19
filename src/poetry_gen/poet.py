@@ -1,16 +1,21 @@
 import pickle
-from dataclasses import field, dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from os import PathLike
 from pathlib import Path
 
 import torch
-from torch._prims_common import DeviceLikeType
-from transformers import PreTrainedTokenizer, PreTrainedModel, AutoTokenizer, AutoModelForCausalLM, \
-    LogitsProcessorList, StoppingCriteriaList
-
-from poetry_gen.rhyme import RhymeLogitsProcessor, RhymeLineStopper
+from poetry_gen.rhyme import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.utils import count_syllables
+from torch._prims_common import DeviceLikeType
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    LogitsProcessorList,
+    PreTrainedModel,
+    PreTrainedTokenizer,
+    StoppingCriteriaList,
+)
 
 
 @dataclass
@@ -88,7 +93,9 @@ class Poet:
 
         return curr_best_poem
 
-    def score_line(self, line, curr_best_poem, ppl_weight=1.0, rhyme_weight=1.0, syllable_weight=1.0) -> tuple[float, float, float] | None:
+    def score_line(
+        self, line, curr_best_poem, ppl_weight=1.0, rhyme_weight=1.0, syllable_weight=1.0
+    ) -> tuple[float, float, float] | None:
         """
         Score a line based on perplexity, rhyme, and syllable count. The weights are used to adjust the importance of
         each factor. The perplexity is calculated based on the model, the rhyme is calculated based on the rhyme scheme,
@@ -152,7 +159,6 @@ class Poet:
 
         ppl = torch.exp(outputs.loss).item()
 
-
         return ppl
 
     def calculate_rhyme_score(self, line: str, curr_best_poem: list[str]) -> float | None:
@@ -193,7 +199,7 @@ class Poet:
             else:
                 return 0.25
         else:
-            return 0.
+            return 0.0
 
     def calculate_syllable_score(self, line: str) -> float:
         """
@@ -204,17 +210,17 @@ class Poet:
         :return: the syllable score
         """
         num_syllables = count_syllables(line)[0]
-        return max(0., 1. - abs(self.rhyme_every - (num_syllables % self.rhyme_every) / 10))
+        return max(0.0, 1.0 - abs(self.rhyme_every - (num_syllables % self.rhyme_every) / 10))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     poet = Poet(
         model_name="gpt2",
         f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
         f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
         rhyme_every=7,
         rhyme_scheme="AABB",
-        num_samples=10
+        num_samples=10,
     )
     poem = poet.generate_poem("I like to eat apples")
     print(poem)
