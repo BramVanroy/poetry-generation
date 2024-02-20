@@ -15,16 +15,19 @@ class RhymeLogitsProcessor(LogitsProcessor):
         f_rhyme2word: str | PathLike,
         rhyme_every: int = 7,
         rhyme_scheme: str = "AABB",
+        verbose: bool = False,
         *args,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer
+        self.rhyme_every = rhyme_every
+        self.rhyme_scheme = rhyme_scheme
+        self.verbose = verbose
+
         self.word2rhyme = pickle.loads(Path(f_word2rhyme).read_bytes())
         self.rhyme2word = pickle.loads(Path(f_rhyme2word).read_bytes())
 
-        self.rhyme_every = rhyme_every
-        self.rhyme_scheme = rhyme_scheme
         self.rhymes = {}
         self.last_rhyme_pos = 0
         self.line_idx = 0
@@ -35,6 +38,8 @@ class RhymeLogitsProcessor(LogitsProcessor):
         multiple and will need to adjust the rhyme index accordingly. So probably revise so that,
         at least in a first version the rhyme is recalculated at every step
         TODO: let's start with batch_size=1 for simplicity.
+        TODO: make sure that we can't start with a punctuation mark
+        TODO: use Phyme? (https://github.com/emo-eth/Phyme/tree/master)
         """
         if input_ids.size(0) != 1:
             raise ValueError("Only batch_size=1 is supported for now")
@@ -88,46 +93,52 @@ class RhymeLogitsProcessor(LogitsProcessor):
 
 
 class RhymeLineStopper(StoppingCriteria):
-    def __init__(self, tokenizer: PreTrainedTokenizer, line_idx: int, rhyme_every: int = 7, *args, **kwargs):
+    """
+    Stopping criteria for the rhyme model. Stops when the line has reached or exceeded the desired number of syllables.
+    """
+
+    def __init__(
+        self,
+        tokenizer: PreTrainedTokenizer,
+        line_idx: int,
+        prompt_length: int,
+        rhyme_every: int = 7,
+        verbose: bool = False,
+        *args,
+        **kwargs,
+    ):
+        """
+        Constructs the RhymeLineStopper StoppingCriteria.
+
+        :param tokenizer: pretrained tokenizer
+        :param line_idx: index of the current line
+        :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
+        :param rhyme_every: number of syllables after which to stop
+        :param verbose: whether to print out the syllable count and whether the line is stopped
+        :param args: args to pass to the superclass
+        :param kwargs: kwargs to pass to the superclass
+        """
         super().__init__(*args, **kwargs)
 
         self.tokenizer = tokenizer
         self.line_idx = line_idx
+        self.prompt_length = prompt_length
         self.rhyme_every = rhyme_every
+        self.verbose = verbose
 
     def __call__(self, input_ids: torch.LongTensor, *args, **kwargs):
         if input_ids.size(0) != 1:
             raise ValueError("Only batch_size=1 is supported for now")
 
-        input_ids = input_ids[0].tolist()
-        text = self.tokenizer.decode(input_ids)
+        text = self.tokenizer.decode(input_ids[0][self.prompt_length :]).strip()
         num_syllables = count_syllables(text)[0]
-        return num_syllables >= (self.rhyme_every * self.line_idx)
+        do_stop = num_syllables >= self.rhyme_every
 
+        if self.verbose:
+            print(
+                f"L. {self.line_idx + 1}.{self.line_idx + 1} - {text} - {num_syllables} syllables,"
+                f" which is {'gte' if do_stop else 'lt'} {self.rhyme_every}."
+                f" So stopping: {do_stop}"
+            )
 
-if __name__ == "__main__":
-    from transformers import GPT2LMHeadModel, GPT2Tokenizer, LogitsProcessorList, StoppingCriteriaList
-
-    model = GPT2LMHeadModel.from_pretrained("gpt2")
-    tokenizer = GPT2Tokenizer.from_pretrained("gpt2")
-    rhyme_every = 7
-    rhyme_logit_processor = RhymeLogitsProcessor(
-        tokenizer,
-        r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
-        rhyme_every=rhyme_every,
-    )
-    rhyme_line_stopper = RhymeLineStopper(tokenizer, rhyme_every)
-
-    prompt = "I like to eat apples"
-    encoded = tokenizer(prompt, return_tensors="pt")
-    generated = model.generate(
-        **encoded,
-        logits_processor=LogitsProcessorList([rhyme_logit_processor]),
-        stopping_criteria=StoppingCriteriaList([rhyme_line_stopper]),
-        output_scores=True,
-        return_dict_in_generate=True,
-    )
-
-    print(tokenizer.batch_decode(generated.sequences))
-    print(generated.scores)
+        return do_stop

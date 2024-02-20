@@ -1,3 +1,8 @@
+from collections import namedtuple
+from dataclasses import dataclass
+from typing import NamedTuple
+
+
 def count_syllables(text: str) -> tuple[int, int]:
     """
     Estimates the minimum and maximum number of syllables in a word.
@@ -47,3 +52,6 @@ def count_syllables(text: str) -> tuple[int, int]:
             max_syll += 1
 
     return min_syll, max_syll
+
+
+LineScore = namedtuple("LineScore", ["rhyme_score", "syllable_score", "ppl"])

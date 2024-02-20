@@ -4,10 +4,12 @@ from functools import cached_property
 from os import PathLike
 from pathlib import Path
 
+import numpy as np
 import torch
+from poetry_gen.poem import Poem
 from poetry_gen.rhyme import RhymeLineStopper, RhymeLogitsProcessor
-from poetry_gen.utils import count_syllables
-from torch._prims_common import DeviceLikeType
+from poetry_gen.utils import LineScore, count_syllables
+from torch._prims_common import DeviceLikeType  # noqa
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -26,6 +28,7 @@ class Poet:
     rhyme_every: int = 7
     rhyme_scheme: str = "AABB"
     num_samples: int = 5
+    verbose: bool = False
     word2rhyme: dict[str, tuple[str, ...]] = field(init=False)
     rhyme2word: dict[str, list[str]] = field(init=False)
     model: PreTrainedModel = field(init=False)
@@ -38,7 +41,16 @@ class Poet:
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
 
-    def generate_poem(self, prompt, device: DeviceLikeType | None = None, auto_move_model: bool = True):
+    def complete_first_line(self, prompt: str):
+        pass
+
+    def generate_poem(
+        self,
+        prompt: str,
+        device: DeviceLikeType | None = None,
+        auto_move_model: bool = True,
+        model_kwargs: dict | None = None,
+    ) -> Poem:
         """
         Generate a poem from a prompt. The way to do this is to generate line by line in a poem and score each generated
         line. Then, we can use the scores to select the best line for each position in the poem, or select the best
@@ -48,16 +60,29 @@ class Poet:
         scheme, e.g. AABB means 4 lines.
 
         :param prompt: initial text that serves as a prompt
+        :param device: the device to use. If None, the default processing device is used (cuda if available, else cpu)
+        :param auto_move_model: whether to automatically move the model to the device before generating the poem
+        and back to cpu after generating the poem. Useful to not needlessly occupy GPU memory.
+        :param model_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
+        'max_new_tokens=50' by default.
         :return: the poem
         """
         if auto_move_model:
-            self.model.to(self.get_processing_device(device))
+            self.model = self.model.to(self.get_processing_device(device))
+
+        model_kwargs = model_kwargs or {"max_new_tokens": 50}
 
         all_opts_poem = []
         curr_best_poem = []
+        success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
             all_opts_line = []
-            for i in range(self.num_samples):
+            for sample_idx in range(self.num_samples):
+                if self.verbose:
+                    print(f"Generating line {letter_idx + 1}, sample #{sample_idx + 1}...")
+
+                encoded = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+
                 # Keeps state so must be reset for every attempt
                 logits_processor = RhymeLogitsProcessor(
                     tokenizer=self.tokenizer,
@@ -65,37 +90,89 @@ class Poet:
                     f_rhyme2word=self.f_rhyme2word,
                     rhyme_every=self.rhyme_every,
                     rhyme_scheme=self.rhyme_scheme,
+                    verbose=self.verbose,
                 )
-                rhyme_stopper = RhymeLineStopper(self.tokenizer, self.rhyme_every, letter_idx)
+                rhyme_stopper = RhymeLineStopper(
+                    tokenizer=self.tokenizer,
+                    line_idx=letter_idx,
+                    prompt_length=encoded.input_ids.shape[-1],
+                    rhyme_every=self.rhyme_every,
+                    verbose=self.verbose,
+                )
 
-                encoded = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
                 with torch.inference_mode():
                     generated = self.model.generate(
                         **encoded,
                         logits_processor=LogitsProcessorList([logits_processor]),
                         stopping_criteria=StoppingCriteriaList([rhyme_stopper]),
                         pad_token_id=self.tokenizer.eos_token_id,
+                        do_sample=True,
+                        **model_kwargs,
                     )
-                line = self.tokenizer.decode(generated[0], skip_special_tokens=True)
+                generated_tokens = generated[0][encoded.input_ids.shape[-1] :]
+                line = self.tokenizer.decode(generated_tokens, skip_special_tokens=True)
+                line = " ".join(line.strip().split())
+
+                if not line:
+                    if self.verbose:
+                        print(
+                            f"Generated an empty line for letter {letter_idx + 1}.{sample_idx + 1}."
+                            f" Skipping to next sampling..."
+                        )
+                    continue
+
                 score = self.score_line(line, curr_best_poem)
+
+                if self.verbose:
+                    print(f"L. {letter_idx + 1}.{sample_idx + 1} - {line} ({score}).")
+
                 if score is not None:  # Can be None if the final word of the line is not in the rhyme dictionary
                     all_opts_line.append((line, score))
 
-            all_opts_line = sorted(all_opts_line, key=lambda x: x[1], reverse=True)
+            if not all_opts_line:
+                # TODO: Add a way to handle this case. It can occur when every sample yields "None" for the score,
+                # which can happen when the final word of the line is not in the rhyme dictionary.
+                if self.verbose:
+                    print(f"Couldn't generate line {letter_idx + 1}. Aborting...")
+                success = False
+                break
+
+            # Sort all generated lines by to select the best (first) one, based on:
+            # 1. rhyme score (higher better)
+            # 2. syllable score (higher better)
+            # 3. perplexity (lower better)
+            all_opts_line = sorted(
+                all_opts_line, key=lambda x: (x[1].rhyme_score, x[1].syllable_score, -x[1].ppl), reverse=True
+            )
             all_opts_poem.append(all_opts_line)
             curr_best_poem.append(all_opts_line[0][0])
-            prompt += all_opts_line[0][0]
-            print(all_opts_poem)
-            print(prompt)
+            prompt += "\n" + all_opts_line[0][0]
+
+            if self.verbose:
+                print(f"L. {letter_idx + 1} - Best line: {all_opts_line[0][0]} ({all_opts_line[0][1]})")
+                print(f"L. {letter_idx + 1} - Poem so far: {prompt}\n")
 
         if auto_move_model:
-            self.model.to("cpu")
+            self.model = self.model.to("cpu")
 
-        return curr_best_poem
+        final_poem = Poem(
+            prompt,
+            rhyme_scheme=self.rhyme_scheme,
+            rhyme_every=self.rhyme_every,
+            success=success,
+            candidates=all_opts_poem,
+        )
+
+        return final_poem
 
     def score_line(
-        self, line, curr_best_poem, ppl_weight=1.0, rhyme_weight=1.0, syllable_weight=1.0
-    ) -> tuple[float, float, float] | None:
+        self,
+        line: str,
+        curr_best_poem: list[str],
+        ppl_weight: float = 1.0,
+        rhyme_weight: float = 1.0,
+        syllable_weight: float = 1.0,
+    ) -> LineScore | None:
         """
         Score a line based on perplexity, rhyme, and syllable count. The weights are used to adjust the importance of
         each factor. The perplexity is calculated based on the model, the rhyme is calculated based on the rhyme scheme,
@@ -108,14 +185,16 @@ class Poet:
         :param syllable_weight: the weight of syllable count
         :return: the score (weighted sum of perplexity, rhyme, and syllable count)
         """
-        ppl = self.calculate_perplexity(line)
+        # Calculate PPL on the current full poem
+        poem_text = "\n".join(curr_best_poem) + "\n" + line
+        ppl = self.calculate_perplexity(poem_text)
         rhyme_score = self.calculate_rhyme_score(line, curr_best_poem)
         syllable_score = self.calculate_syllable_score(line)
 
         if any(score is None for score in (ppl, rhyme_score, syllable_score)):
             return None
 
-        return rhyme_weight * rhyme_score, syllable_weight * syllable_score, ppl_weight * ppl
+        return LineScore(rhyme_weight * rhyme_score, syllable_weight * syllable_score, ppl_weight * ppl)
 
     @cached_property
     def default_processing_device(self) -> torch.device:
@@ -128,38 +207,46 @@ class Poet:
 
     def get_processing_device(self, device: DeviceLikeType | None) -> torch.device:
         """
-        Get the processing device.
+        Get the selected processing device. If None, the default processing device is used (cuda if available,
+        else cpu).
 
         :param device: the device to use
         :return: the processing device
         """
-        if device is None:
-            return self.default_processing_device
-        return torch.device(device)
+        return self.default_processing_device if device is None else torch.device(device)
 
-    def calculate_perplexity(self, line, device: DeviceLikeType | None = None, auto_move_model: bool = True) -> float:
+    def calculate_perplexity(
+        self,
+        line,
+        device: DeviceLikeType | None = None,
+        auto_move_model: bool = True,
+        model_kwargs: dict | None = None,
+    ) -> float | None:
         """
         Calculate the perplexity of a line based on the model.
 
         :param line: the line to calculate the perplexity of
         :param device: the device to use. If None, the default processing device is used (cuda if available, else cpu)
-        :param auto_move_model: whether to automatically move the model to the device
-        :return: the perplexity
+        :param auto_move_model: whether to automatically move the model to the device before generating the poem
+        and back to cpu after generating the poem. Useful to not needlessly occupy GPU memory.
+        :param model_kwargs: additional model kwargs to pass to the model call
+        :return: the perplexity or None if it is NaN
         """
         if auto_move_model:
-            self.model.to(self.get_processing_device(device))
+            self.model = self.model.to(self.get_processing_device(device))
         encoded = self.tokenizer(line, return_tensors="pt").to(self.model.device)
         target_ids = encoded.input_ids.clone()
+        model_kwargs = model_kwargs or {}
 
         with torch.inference_mode():
-            outputs = self.model(**encoded, labels=target_ids)
+            outputs = self.model(**encoded, labels=target_ids, **model_kwargs)
 
         if auto_move_model:
-            self.model.to("cpu")
+            self.model = self.model.to("cpu")
 
         ppl = torch.exp(outputs.loss).item()
 
-        return ppl
+        return None if np.isnan(ppl) else ppl
 
     def calculate_rhyme_score(self, line: str, curr_best_poem: list[str]) -> float | None:
         """
@@ -168,7 +255,7 @@ class Poet:
 
         :param line: the line to calculate the rhyme score of
         :param curr_best_poem: the best lines of the poem so far
-        :return: the rhyme score
+        :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
         """
         curr_line_idx = len(curr_best_poem)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
@@ -180,31 +267,36 @@ class Poet:
         first_rhyme_idx = self.rhyme_scheme.index(curr_rhyme_letter)
         first_line_with_rhyme = curr_best_poem[first_rhyme_idx]
 
+        rhyme_word = first_line_with_rhyme.split()[-1]
         try:
-            rhyme_word = first_line_with_rhyme.split()[-1]
             rhyme = self.word2rhyme[rhyme_word]
-            last_word = line.split()[-1]
+        except KeyError:
+            if self.verbose:
+                print(f"First rhyme word for letter {curr_rhyme_letter} not found in rhyme dictionary: {rhyme_word}")
+            return None
+
+        last_word = line.split()[-1]
+        try:
             last_word_rhyme = self.word2rhyme[last_word]
         except KeyError:
+            if self.verbose:
+                print(f"Word not found in rhyme dictionary: {last_word}")
             return None
 
         if rhyme[-1] == last_word_rhyme[-1]:
+            # For variability, we prefer if the onset of the last syllable is different between the two words
             if rhyme[0] != last_word_rhyme[0]:
                 return 1.0
             else:
                 return 0.5
-        elif rhyme in last_word_rhyme:
-            if rhyme[0] != last_word_rhyme[0]:
-                return 0.75
-            else:
-                return 0.25
         else:
             return 0.0
 
     def calculate_syllable_score(self, line: str) -> float:
         """
         Calculate the syllable score of a line based on 'rhyme_every'. If the line has an exact multiple of
-        'rhyme_every', it gets full scores. If not, it gets a score based on how close it is to the next multiple.
+        'rhyme_every', it gets full scores. If not, it gets a score based on how close it is to the next multiple. For
+        each distance from an exact match, we deduct 0.1. Lowest score is 0.
 
         :param line: the line to calculate the syllable score of
         :return: the syllable score
@@ -218,9 +310,10 @@ if __name__ == "__main__":
         model_name="gpt2",
         f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
         f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
-        rhyme_every=7,
+        rhyme_every=8,
         rhyme_scheme="AABB",
-        num_samples=10,
+        num_samples=24,
+        verbose=True,
     )
-    poem = poet.generate_poem("I like to eat apples")
+    poem = poet.generate_poem("I like to eat these apples.")
     print(poem)
