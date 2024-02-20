@@ -33,6 +33,7 @@ class Poet:
     rhyme2word: dict[str, list[str]] = field(init=False)
     model: PreTrainedModel = field(init=False)
     tokenizer: PreTrainedTokenizer = field(init=False)
+    scheme2words: dict[str, list[str]] = field(init=False)
 
     def __post_init__(self):
         self.word2rhyme = pickle.loads(Path(self.f_word2rhyme).read_bytes())
@@ -40,6 +41,10 @@ class Poet:
 
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+        # TODO: implement this below. Having a dictionary of words for each rhyme letter will be useful
+        # because then we can quickly get all valid words for a given rhyme letter and pass those to the logitprocessor
+        # when initializing it for a new line
+        self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
 
     def complete_first_line(self, prompt: str):
         pass
@@ -132,6 +137,8 @@ class Poet:
             if not all_opts_line:
                 # TODO: Add a way to handle this case. It can occur when every sample yields "None" for the score,
                 # which can happen when the final word of the line is not in the rhyme dictionary.
+                # use Phyme? (https://github.com/emo-eth/Phyme/tree/master)
+
                 if self.verbose:
                     print(f"Couldn't generate line {letter_idx + 1}. Aborting...")
                 success = False
