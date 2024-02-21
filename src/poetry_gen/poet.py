@@ -1,14 +1,13 @@
-import pickle
 from dataclasses import dataclass, field
 from functools import cached_property
-from os import PathLike
-from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
+from Phyme.rhymeUtils import count_syllables
 from poetry_gen.poem import Poem
-from poetry_gen.rhyme import RhymeLineStopper, RhymeLogitsProcessor
-from poetry_gen.utils import LineScore, count_syllables
+from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
+from poetry_gen.utils import LineScore
 from torch._prims_common import DeviceLikeType  # noqa
 from transformers import (
     AutoModelForCausalLM,
@@ -23,31 +22,24 @@ from transformers import (
 @dataclass
 class Poet:
     model_name: str
-    f_word2rhyme: str | PathLike
-    f_rhyme2word: str | PathLike
     rhyme_every: int = 7
     rhyme_scheme: str = "AABB"
+    rhyme_type: Literal[
+        "perfect", "family", "partner", "additive", "subtractive", "substitution", "assonance", "consonant"
+    ] = "perfect"
     num_samples: int = 5
     verbose: bool = False
-    word2rhyme: dict[str, tuple[str, ...]] = field(init=False)
-    rhyme2word: dict[str, list[str]] = field(init=False)
     model: PreTrainedModel = field(init=False)
     tokenizer: PreTrainedTokenizer = field(init=False)
     scheme2words: dict[str, list[str]] = field(init=False)
 
     def __post_init__(self):
-        self.word2rhyme = pickle.loads(Path(self.f_word2rhyme).read_bytes())
-        self.rhyme2word = pickle.loads(Path(self.f_rhyme2word).read_bytes())
-
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
         # TODO: implement this below. Having a dictionary of words for each rhyme letter will be useful
         # because then we can quickly get all valid words for a given rhyme letter and pass those to the logitprocessor
         # when initializing it for a new line
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
-
-    def complete_first_line(self, prompt: str):
-        pass
 
     def generate_poem(
         self,
@@ -87,16 +79,18 @@ class Poet:
                     print(f"Generating line {letter_idx + 1}, sample #{sample_idx + 1}...")
 
                 encoded = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+                must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
 
-                # Keeps state so must be reset for every attempt
-                logits_processor = RhymeLogitsProcessor(
-                    tokenizer=self.tokenizer,
-                    f_word2rhyme=self.f_word2rhyme,
-                    f_rhyme2word=self.f_rhyme2word,
-                    rhyme_every=self.rhyme_every,
-                    rhyme_scheme=self.rhyme_scheme,
-                    verbose=self.verbose,
-                )
+                logits_processor = None
+                if must_rhyme:
+                    rhyme_words = self.scheme2words[rhyme_letter]
+                    logits_processor = RhymeLogitsProcessor(
+                        tokenizer=self.tokenizer,
+                        suggested_rhyme_words=rhyme_words,
+                        rhyme_every=self.rhyme_every,
+                        verbose=self.verbose,
+                    )
+
                 rhyme_stopper = RhymeLineStopper(
                     tokenizer=self.tokenizer,
                     line_idx=letter_idx,
@@ -108,7 +102,7 @@ class Poet:
                 with torch.inference_mode():
                     generated = self.model.generate(
                         **encoded,
-                        logits_processor=LogitsProcessorList([logits_processor]),
+                        logits_processor=LogitsProcessorList([logits_processor]) if must_rhyme else None,
                         stopping_criteria=StoppingCriteriaList([rhyme_stopper]),
                         pad_token_id=self.tokenizer.eos_token_id,
                         do_sample=True,
@@ -151,9 +145,28 @@ class Poet:
             all_opts_line = sorted(
                 all_opts_line, key=lambda x: (x[1].rhyme_score, x[1].syllable_score, -x[1].ppl), reverse=True
             )
+            best_line = all_opts_line[0][0]
+
+            # If this is the first line with this rhyme letter, add it to the scheme2words dictionary
+            if rhyme_letter not in self.scheme2words or not self.scheme2words[rhyme_letter]:
+                rhyme_word = best_line.split()[-1]
+                try:
+                    rhyming_words = get_rhyming_words(rhyme_word, rhyme_type=self.rhyme_type)
+                except KeyError:
+                    if self.verbose:
+                        print(
+                            f"First rhyme word for letter {rhyme_letter} not found in rhyme dictionary: {rhyme_word}"
+                        )
+                    success = False
+                    break
+                else:
+                    # Set rhyme for this letter
+                    self.scheme2words[rhyme_letter] = rhyming_words
+                    print(f"Set the rhyming words for letter {rhyme_letter} to {rhyme_word}: {rhyming_words}")
+
             all_opts_poem.append(all_opts_line)
-            curr_best_poem.append(all_opts_line[0][0])
-            prompt += "\n" + all_opts_line[0][0]
+            curr_best_poem.append(best_line)
+            prompt += "\n" + best_line
 
             if self.verbose:
                 print(f"L. {letter_idx + 1} - Best line: {all_opts_line[0][0]} ({all_opts_line[0][1]})")
@@ -308,7 +321,7 @@ class Poet:
         :param line: the line to calculate the syllable score of
         :return: the syllable score
         """
-        num_syllables = count_syllables(line)[0]
+        num_syllables = count_syllables(line)
         return max(0.0, 1.0 - abs(self.rhyme_every - (num_syllables % self.rhyme_every) / 10))
 
 

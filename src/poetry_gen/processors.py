@@ -3,7 +3,7 @@ from os import PathLike
 from pathlib import Path
 
 import torch
-from poetry_gen.utils import count_syllables
+from Phyme.rhymeUtils import count_syllables
 from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
 
 
@@ -42,7 +42,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
         last_word = text.split()[-1]
         # remove punctuation
         last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
-        num_syllables = count_syllables(text)[0]
+        num_syllables = count_syllables(text)
 
         # TODO implement logic that determines which of the suggested_rhyme_words works best
 
@@ -88,7 +88,7 @@ class RhymeLineStopper(StoppingCriteria):
             raise ValueError("Only batch_size=1 is supported for now")
 
         text = self.tokenizer.decode(input_ids[0][self.prompt_length :]).strip()
-        num_syllables = count_syllables(text)[0]
+        num_syllables = count_syllables(text)
         do_stop = num_syllables >= self.rhyme_every
 
         if self.verbose:
