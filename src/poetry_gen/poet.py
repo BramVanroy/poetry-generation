@@ -1,13 +1,12 @@
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Literal
 
 import numpy as np
 import torch
-from Phyme.rhymeUtils import count_syllables
 from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
-from poetry_gen.utils import LineScore
+from poetry_gen.rhymer import Rhymer
+from poetry_gen.utils import LineScore, naive_count_syllables
 from torch._prims_common import DeviceLikeType  # noqa
 from transformers import (
     AutoModelForCausalLM,
@@ -22,20 +21,20 @@ from transformers import (
 @dataclass
 class Poet:
     model_name: str
+    rhymer: Rhymer
     rhyme_every: int = 7
     rhyme_scheme: str = "AABB"
-    rhyme_type: Literal[
-        "perfect", "family", "partner", "additive", "subtractive", "substitution", "assonance", "consonant"
-    ] = "perfect"
     num_samples: int = 5
     verbose: bool = False
+    model_init_kwargs: dict = field(default_factory=dict)
+    tokenizer_init_kwargs: dict = field(default_factory=dict)
     model: PreTrainedModel = field(init=False)
     tokenizer: PreTrainedTokenizer = field(init=False)
     scheme2words: dict[str, list[str]] = field(init=False)
 
     def __post_init__(self):
-        self.model = AutoModelForCausalLM.from_pretrained(self.model_name)
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+        self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **self.model_init_kwargs)
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name, **self.tokenizer_init_kwargs)
         # TODO: implement this below. Having a dictionary of words for each rhyme letter will be useful
         # because then we can quickly get all valid words for a given rhyme letter and pass those to the logitprocessor
         # when initializing it for a new line
@@ -46,7 +45,7 @@ class Poet:
         prompt: str,
         device: DeviceLikeType | None = None,
         auto_move_model: bool = True,
-        model_kwargs: dict | None = None,
+        gen_kwargs: dict | None = None,
     ) -> Poem:
         """
         Generate a poem from a prompt. The way to do this is to generate line by line in a poem and score each generated
@@ -60,14 +59,14 @@ class Poet:
         :param device: the device to use. If None, the default processing device is used (cuda if available, else cpu)
         :param auto_move_model: whether to automatically move the model to the device before generating the poem
         and back to cpu after generating the poem. Useful to not needlessly occupy GPU memory.
-        :param model_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
+        :param gen_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
         'max_new_tokens=50' by default.
         :return: the poem
         """
         if auto_move_model:
             self.model = self.model.to(self.get_processing_device(device))
 
-        model_kwargs = model_kwargs or {"max_new_tokens": 50}
+        gen_kwargs = gen_kwargs or {"max_new_tokens": 50}
 
         all_opts_poem = []
         curr_best_poem = []
@@ -106,11 +105,10 @@ class Poet:
                         stopping_criteria=StoppingCriteriaList([rhyme_stopper]),
                         pad_token_id=self.tokenizer.eos_token_id,
                         do_sample=True,
-                        **model_kwargs,
+                        **gen_kwargs,
                     )
                 generated_tokens = generated[0][encoded.input_ids.shape[-1] :]
                 line = self.tokenizer.decode(generated_tokens, skip_special_tokens=True)
-                line = " ".join(line.strip().split())
 
                 if not line:
                     if self.verbose:
@@ -149,24 +147,24 @@ class Poet:
 
             # If this is the first line with this rhyme letter, add it to the scheme2words dictionary
             if rhyme_letter not in self.scheme2words or not self.scheme2words[rhyme_letter]:
-                rhyme_word = best_line.split()[-1]
+                last__word = best_line.split()[-1]
                 try:
-                    rhyming_words = get_rhyming_words(rhyme_word, rhyme_type=self.rhyme_type)
+                    rhyming_words = rhymer.get_rhyming_words(last__word)
                 except KeyError:
                     if self.verbose:
                         print(
-                            f"First rhyme word for letter {rhyme_letter} not found in rhyme dictionary: {rhyme_word}"
+                            f"First rhyme word for letter {rhyme_letter} not found in rhyme dictionary: {last__word}"
                         )
                     success = False
                     break
                 else:
                     # Set rhyme for this letter
                     self.scheme2words[rhyme_letter] = rhyming_words
-                    print(f"Set the rhyming words for letter {rhyme_letter} to {rhyme_word}: {rhyming_words}")
+                    print(f"Set the rhyming words for letter {rhyme_letter} to {last__word}: {rhyming_words}")
 
             all_opts_poem.append(all_opts_line)
             curr_best_poem.append(best_line)
-            prompt += "\n" + best_line
+            prompt += best_line
 
             if self.verbose:
                 print(f"L. {letter_idx + 1} - Best line: {all_opts_line[0][0]} ({all_opts_line[0][1]})")
@@ -206,7 +204,7 @@ class Poet:
         :return: the score (weighted sum of perplexity, rhyme, and syllable count)
         """
         # Calculate PPL on the current full poem
-        poem_text = "\n".join(curr_best_poem) + "\n" + line
+        poem_text = "".join(curr_best_poem) + line
         ppl = self.calculate_perplexity(poem_text)
         rhyme_score = self.calculate_rhyme_score(line, curr_best_poem)
         syllable_score = self.calculate_syllable_score(line)
@@ -277,6 +275,11 @@ class Poet:
         :param curr_best_poem: the best lines of the poem so far
         :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
         """
+        if not self.rhymer.custom_word2rhyme:
+            return 0.0
+
+        word2rhyme = self.rhymer.custom_word2rhyme
+
         curr_line_idx = len(curr_best_poem)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
 
@@ -289,19 +292,19 @@ class Poet:
 
         rhyme_word = first_line_with_rhyme.split()[-1]
         try:
-            rhyme = self.word2rhyme[rhyme_word]
+            rhyme = word2rhyme[rhyme_word]
         except KeyError:
             if self.verbose:
                 print(f"First rhyme word for letter {curr_rhyme_letter} not found in rhyme dictionary: {rhyme_word}")
-            return None
+            return 0.0
 
         last_word = line.split()[-1]
         try:
-            last_word_rhyme = self.word2rhyme[last_word]
+            last_word_rhyme = word2rhyme[last_word]
         except KeyError:
             if self.verbose:
                 print(f"Word not found in rhyme dictionary: {last_word}")
-            return None
+            return 0.0
 
         if rhyme[-1] == last_word_rhyme[-1]:
             # For variability, we prefer if the onset of the last syllable is different between the two words
@@ -321,15 +324,18 @@ class Poet:
         :param line: the line to calculate the syllable score of
         :return: the syllable score
         """
-        num_syllables = count_syllables(line)
+        num_syllables = naive_count_syllables(line)[1]
         return max(0.0, 1.0 - abs(self.rhyme_every - (num_syllables % self.rhyme_every) / 10))
 
 
 if __name__ == "__main__":
-    poet = Poet(
-        model_name="gpt2",
+    rhymer = Rhymer(
         f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
         f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+    )
+    poet = Poet(
+        model_name="google/gemma-2b",
+        rhymer=rhymer,
         rhyme_every=8,
         rhyme_scheme="AABB",
         num_samples=24,

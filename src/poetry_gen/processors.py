@@ -1,10 +1,7 @@
-import pickle
-from os import PathLike
-from pathlib import Path
-
 import torch
-from Phyme.rhymeUtils import count_syllables
 from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
+
+from poetry_gen.utils import naive_count_syllables
 
 
 class RhymeLogitsProcessor(LogitsProcessor):
@@ -32,7 +29,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
         multiple and will need to adjust the rhyme index accordingly. So probably revise so that,
         at least in a first version the rhyme is recalculated at every step
         TODO: let's start with batch_size=1 for simplicity.
-        TODO: make sure that we can't start with a punctuation mark
+        TODO: make sure that we can't start with a punctuation mark and that the text can't contain newlines
         """
         if input_ids.size(0) != 1:
             raise ValueError("Only batch_size=1 is supported for now")
@@ -42,7 +39,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
         last_word = text.split()[-1]
         # remove punctuation
         last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
-        num_syllables = count_syllables(text)
+        num_syllables = naive_count_syllables(text)[1]
 
         # TODO implement logic that determines which of the suggested_rhyme_words works best
 
@@ -88,7 +85,7 @@ class RhymeLineStopper(StoppingCriteria):
             raise ValueError("Only batch_size=1 is supported for now")
 
         text = self.tokenizer.decode(input_ids[0][self.prompt_length :]).strip()
-        num_syllables = count_syllables(text)
+        num_syllables = naive_count_syllables(text)[1]
         do_stop = num_syllables >= self.rhyme_every
 
         if self.verbose:
