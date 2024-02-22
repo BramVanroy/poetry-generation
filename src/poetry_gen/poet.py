@@ -1,3 +1,4 @@
+import random
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -20,6 +21,13 @@ from transformers import (
 
 @dataclass
 class Poet:
+    """
+    TODO: instead of using a logit processor, we can just do the following:
+    - see which words are needed to rhyme for a given line and calculate their individual syllable count
+    - generate the line up to a certain point of syllables
+    - fill in the rhyming candidates after the appropriate syllable count so that it is in line with rhyme_every
+    - for the generated line, try all candidates and score them based on the ppl, rhyme, and syllable count, as usual
+    """
     model_name: str
     rhymer: Rhymer
     rhyme_every: int = 7
@@ -35,9 +43,6 @@ class Poet:
     def __post_init__(self):
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **self.model_init_kwargs)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name, **self.tokenizer_init_kwargs)
-        # TODO: implement this below. Having a dictionary of words for each rhyme letter will be useful
-        # because then we can quickly get all valid words for a given rhyme letter and pass those to the logitprocessor
-        # when initializing it for a new line
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
 
     def generate_poem(
@@ -73,19 +78,31 @@ class Poet:
         success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
             all_opts_line = []
+            must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
+
             for sample_idx in range(self.num_samples):
                 if self.verbose:
                     print(f"Generating line {letter_idx + 1}, sample #{sample_idx + 1}...")
 
                 encoded = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
-                must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
 
                 logits_processor = None
                 if must_rhyme:
-                    rhyme_words = self.scheme2words[rhyme_letter]
+                    # Randomly select a word from the list of options and remove it from the list
+                    # so that it cannot be regenerated
+                    # TODO: this will lead to errors when there are fewer options than needed for the rhyme scheme
+                    # E.g., only two rhyme words when the rhyme schema has three lines with the same rhyme letter
+                    rhyming_words = self.scheme2words[rhyme_letter]
+                    suggested_rhyme_word = random.choice(rhyming_words)
+                    rhyming_words.remove(suggested_rhyme_word)
+                    self.scheme2words[rhyme_letter] = rhyming_words
+
+                    if self.verbose:
+                        print(f"L. {letter_idx + 1}.{sample_idx + 1} - target rhyme word: {suggested_rhyme_word}.")
+
                     logits_processor = RhymeLogitsProcessor(
                         tokenizer=self.tokenizer,
-                        suggested_rhyme_words=rhyme_words,
+                        suggested_rhyme_word=suggested_rhyme_word,
                         rhyme_every=self.rhyme_every,
                         verbose=self.verbose,
                     )
@@ -126,6 +143,11 @@ class Poet:
                 if score is not None:  # Can be None if the final word of the line is not in the rhyme dictionary
                     all_opts_line.append((line, score))
 
+                # If at least one valid line was generated and we do not have to rhyme, then we do not have to
+                # continue sampling so we can break here.
+                if all_opts_line and not must_rhyme:
+                    break
+
             if not all_opts_line:
                 # TODO: Add a way to handle this case. It can occur when every sample yields "None" for the score,
                 # which can happen when the final word of the line is not in the rhyme dictionary.
@@ -147,20 +169,24 @@ class Poet:
 
             # If this is the first line with this rhyme letter, add it to the scheme2words dictionary
             if rhyme_letter not in self.scheme2words or not self.scheme2words[rhyme_letter]:
-                last__word = best_line.split()[-1]
+                last_word = best_line.split()[-1]
                 try:
-                    rhyming_words = rhymer.get_rhyming_words(last__word)
+                    rhyming_words = rhymer.get_rhyming_words(last_word)
                 except KeyError:
                     if self.verbose:
                         print(
-                            f"First rhyme word for letter {rhyme_letter} not found in rhyme dictionary: {last__word}"
+                            f"First rhyme word for letter {rhyme_letter} not found in rhyme dictionary: {last_word}"
                         )
                     success = False
                     break
                 else:
-                    # Set rhyme for this letter
+                    # Set rhyme for this letter - remove the word itsel
+                    try:
+                        rhyming_words.remove(last_word)
+                    except ValueError:
+                        pass
                     self.scheme2words[rhyme_letter] = rhyming_words
-                    print(f"Set the rhyming words for letter {rhyme_letter} to {last__word}: {rhyming_words}")
+                    print(f"Set the rhyming words for letter {rhyme_letter} to {last_word}: {rhyming_words}")
 
             all_opts_poem.append(all_opts_line)
             curr_best_poem.append(best_line)
@@ -338,7 +364,7 @@ if __name__ == "__main__":
         rhymer=rhymer,
         rhyme_every=8,
         rhyme_scheme="AABB",
-        num_samples=24,
+        num_samples=1,
         verbose=True,
     )
     poem = poet.generate_poem("I like to eat these apples.")

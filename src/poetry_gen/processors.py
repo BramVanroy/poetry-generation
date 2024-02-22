@@ -1,3 +1,6 @@
+import string
+import random
+
 import torch
 from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
 
@@ -8,7 +11,7 @@ class RhymeLogitsProcessor(LogitsProcessor):
     def __init__(
         self,
         tokenizer: PreTrainedTokenizer,
-        suggested_rhyme_words: list[str],
+        suggested_rhyme_word: str,
         rhyme_every: int = 7,
         verbose: bool = False,
         *args,
@@ -16,19 +19,15 @@ class RhymeLogitsProcessor(LogitsProcessor):
     ):
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer
-        self.suggested_rhyme_words = suggested_rhyme_words
-        # TODO: build all options in terms of their syllable count and subword units
-        # so that we know wihch options can be used at which stage
-        # TODO: implement logic that determines which of the suggested_rhyme_words works best
+        self.suggested_rhyme_word = suggested_rhyme_word
         self.rhyme_every = rhyme_every
         self.verbose = verbose
 
+        self.rhyme_ids = self.tokenizer.encode(suggested_rhyme_word, return_tensors="pt")
+        self.rhyme_start = self.rhyme_every - naive_count_syllables(self.suggested_rhyme_word)[1]
+
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         """
-        TODO: because we do not generate syllables but subword units, we will sometimes miss the exact syllable count
-        multiple and will need to adjust the rhyme index accordingly. So probably revise so that,
-        at least in a first version the rhyme is recalculated at every step
-        TODO: let's start with batch_size=1 for simplicity.
         TODO: make sure that we can't start with a punctuation mark and that the text can't contain newlines
         """
         if input_ids.size(0) != 1:
@@ -36,12 +35,18 @@ class RhymeLogitsProcessor(LogitsProcessor):
 
         input_ids = input_ids[0].tolist()
         text = self.tokenizer.decode(input_ids)
-        last_word = text.split()[-1]
-        # remove punctuation
-        last_word = last_word.strip(".,!?\"'`-:;()[]{}<>").lower().strip()
         num_syllables = naive_count_syllables(text)[1]
 
-        # TODO implement logic that determines which of the suggested_rhyme_words works best
+        if num_syllables >= self.rhyme_start:
+            # Force add the whole word by adding new dimensions to the score, and setting the scores for its
+            # subword units to +inf
+            print(scores.size())
+            empty_tensor = torch.zeros(self.rhyme_ids.size(0), scores.size(1), dtype=scores.dtype, device=scores.device)
+            for idx in self.rhyme_ids:
+                empty_tensor[:, idx] = 100.
+            print(empty_tensor.size())
+            scores = torch.cat([scores, empty_tensor], dim=0)
+            print(scores.size())
 
         return scores
 
