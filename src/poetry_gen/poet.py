@@ -162,6 +162,7 @@ class Poet:
             # 1. rhyme score (higher better)
             # 2. syllable score (higher better)
             # 3. perplexity (lower better)
+            # TODO: harmonic mean
             all_opts_line = sorted(
                 all_opts_line, key=lambda x: (x[1].rhyme_score, x[1].syllable_score, -x[1].ppl), reverse=True
             )
@@ -356,11 +357,11 @@ class Poet:
 
 if __name__ == "__main__":
     rhymer = Rhymer(
-        f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
+        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
-        model_name="google/gemma-2b",
+        model_name="gpt2",
         rhymer=rhymer,
         rhyme_every=8,
         rhyme_scheme="AABB",
