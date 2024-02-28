@@ -46,6 +46,8 @@ class Poet:
     scheme2words: dict[str, list[str]] = field(init=False)
 
     def __post_init__(self):
+        # TODO: use device_map="auto" (needed for the big models) but check whether that still allows us
+        # to move to/from cpu easily
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **self.model_init_kwargs)
         self.model.eval()
         try:
@@ -213,6 +215,7 @@ class Poet:
                     # Don't need to loop further than the best line (first one) if we know what to rhyme on
                     break
 
+            # TODO: maybe (?) remove the last word of best line from the rhyming word options (if enough other alternatives to complete the rhyme scheme)
             all_opts_poem.append(all_opts_line)
             curr_best_poem.append(best_line)
             prompt += best_line
@@ -402,19 +405,18 @@ if __name__ == "__main__":
         f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
-        model_name="gpt2",
+        model_name="google/gemma-2b",
         rhymer=rhymer,
         rhyme_every=10,
         rhyme_scheme="AAABBB",
-        num_candidates=1024,
+        num_candidates=4096,
         verbose=True,
         batch_size=128,
     )
     poem = poet.generate_poem(
         "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
     )
-    print("Final poem", "\n".join(poem.best_lines))
-    print("Final poem", poem.poem)
+    print("Final poem:\n===========\n", "\n".join(poem.best_lines))
 
     """ # BUG: first given line is not considered for the rhyming scheme
     I like to eat these apples.
