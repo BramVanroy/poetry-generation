@@ -14,7 +14,6 @@ from torch._prims_common import DeviceLikeType  # noqa
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
-    LogitsProcessorList,
     PreTrainedModel,
     PreTrainedTokenizer,
     StoppingCriteriaList,
@@ -40,6 +39,11 @@ class Poet:
     def __post_init__(self):
         self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **self.model_init_kwargs)
         self.model.eval()
+        try:
+            self.model = torch.compile(self.model)  # noqa
+        except RuntimeError:  # Not supported on Windows
+            pass
+
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name, **self.tokenizer_init_kwargs)
         if not self.tokenizer.pad_token_id:
             self.tokenizer.pad_token = self.tokenizer.eos_token
@@ -82,7 +86,7 @@ class Poet:
     def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> str:
         """
         Add rhyme candidates to the line.
-
+        TODO: instead of using a random rhyme, use ALL rhyme candidates
         :param line: the line to add rhyme candidates to
         :param rhyme_word_candidates: the rhyme word candidates
         :return: the line with rhyme candidates
@@ -133,6 +137,7 @@ class Poet:
             lines = self._generate_line_candidates(prompt, **gen_kwargs)
 
             if rhyme_word_candidates:
+                # Replace the final xx words to plug in the rhyme candidates
                 lines = [self._add_rhyme_candidates(line, rhyme_word_candidates) for line in lines]
 
             scores = self.score_lines(lines, curr_best_poem)
@@ -154,11 +159,12 @@ class Poet:
             # and how many rhyming options it has. The more the better!
             all_opts_line = LineScore.norm_and_score(all_opts_line)
 
-            # If this is the first line with this rhyme letter, add it to the scheme2words dictionary
             best_line = None
             best_score = None
             if self.verbose:
                 print("Finding line with a rhyming word in the rhyme dictionary...")
+
+            # Loop over the sorted lines to find the first one that has a rhyming word in the rhyme dictionary
             for tmp_best_line, tmp_score in all_opts_line:
                 best_line = tmp_best_line
                 best_score = tmp_score
@@ -178,8 +184,9 @@ class Poet:
                             pass
                         self.scheme2words[rhyme_letter] = rhyming_words
                         print(f"Set the rhyming words for letter {rhyme_letter} to {last_word}: {rhyming_words}")
+                        break
                 else:
-                    # Don't need to loop further than the best line (first one)
+                    # Don't need to loop further than the best line (first one) if we know what to rhyme on
                     break
 
             all_opts_poem.append(all_opts_line)
