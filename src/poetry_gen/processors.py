@@ -1,10 +1,9 @@
-import string
 import random
+import string
 
 import torch
-from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
-
 from poetry_gen.utils import naive_count_syllables
+from transformers import LogitsProcessor, PreTrainedTokenizer, StoppingCriteria
 
 
 class RhymeLogitsProcessor(LogitsProcessor):
@@ -41,9 +40,11 @@ class RhymeLogitsProcessor(LogitsProcessor):
             # Force add the whole word by adding new dimensions to the score, and setting the scores for its
             # subword units to +inf
             print(scores.size())
-            empty_tensor = torch.zeros(self.rhyme_ids.size(0), scores.size(1), dtype=scores.dtype, device=scores.device)
+            empty_tensor = torch.zeros(
+                self.rhyme_ids.size(0), scores.size(1), dtype=scores.dtype, device=scores.device
+            )
             for idx in self.rhyme_ids:
-                empty_tensor[:, idx] = 100.
+                empty_tensor[:, idx] = 100.0
             print(empty_tensor.size())
             scores = torch.cat([scores, empty_tensor], dim=0)
             print(scores.size())
@@ -59,10 +60,8 @@ class RhymeLineStopper(StoppingCriteria):
     def __init__(
         self,
         tokenizer: PreTrainedTokenizer,
-        line_idx: int,
         prompt_length: int,
         rhyme_every: int = 7,
-        verbose: bool = False,
         *args,
         **kwargs,
     ):
@@ -70,34 +69,20 @@ class RhymeLineStopper(StoppingCriteria):
         Constructs the RhymeLineStopper StoppingCriteria.
 
         :param tokenizer: pretrained tokenizer
-        :param line_idx: index of the current line
         :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
         :param rhyme_every: number of syllables after which to stop
-        :param verbose: whether to print out the syllable count and whether the line is stopped
         :param args: args to pass to the superclass
         :param kwargs: kwargs to pass to the superclass
         """
         super().__init__(*args, **kwargs)
 
         self.tokenizer = tokenizer
-        self.line_idx = line_idx
         self.prompt_length = prompt_length
         self.rhyme_every = rhyme_every
-        self.verbose = verbose
 
     def __call__(self, input_ids: torch.LongTensor, *args, **kwargs):
-        if input_ids.size(0) != 1:
-            raise ValueError("Only batch_size=1 is supported for now")
-
         text = self.tokenizer.decode(input_ids[0][self.prompt_length :]).strip()
         num_syllables = naive_count_syllables(text)[1]
         do_stop = num_syllables >= self.rhyme_every
-
-        if self.verbose:
-            print(
-                f"L. {self.line_idx + 1}.{self.line_idx + 1} - {text} - {num_syllables} syllables,"
-                f" which is {'gte' if do_stop else 'lt'} {self.rhyme_every}."
-                f" So stopping: {do_stop}"
-            )
 
         return do_stop
