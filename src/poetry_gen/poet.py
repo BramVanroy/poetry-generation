@@ -20,6 +20,15 @@ from transformers import (
 )
 
 
+if (
+    torch.cuda.is_available()
+    and not torch.backends.cuda.matmul.allow_tf32
+    and torch.cuda.get_device_capability() >= (8, 0)
+):
+    # I am speed
+    torch.set_float32_matmul_precision("high")
+
+
 @dataclass
 class Poet:
     model_name: str
@@ -55,13 +64,14 @@ class Poet:
         Generate a line from a prompt.
 
         :param prompt: initial text that serves as a prompt
-        :param rhyme_letter: the rhyme letter of the line
-        :param sample_idx: the sample index
+        :param gen_kwargs: keyword argyments to pass to the generate call
         :return: the generated line
         """
         # TODO: optimise so that we only once have to create the tensors for the single prompt and then copy them
         prompt_batched = [prompt] * self.num_candidates
         lines = []
+        if self.verbose:
+            print("Generating lines...")
         for batch_idx in range(0, len(prompt_batched), self.batch_size):
             batch = prompt_batched[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt").to(self.model.device)
@@ -81,6 +91,9 @@ class Poet:
             generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
             lines += self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
 
+        if self.verbose:
+            print("Done generating lines!")
+
         return lines
 
     def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> str:
@@ -91,13 +104,14 @@ class Poet:
         :param rhyme_word_candidates: the rhyme word candidates
         :return: the line with rhyme candidates
         """
+        line_no_cand = line
         selected_cand = random.choice(rhyme_word_candidates)
-        cand_num_syllables = naive_count_syllables(selected_cand)[1]
-
+        line = line_no_cand + f" {selected_cand}"
         num_syllables = naive_count_syllables(line)[1]
 
-        while num_syllables + cand_num_syllables > self.rhyme_every:
-            line = " ".join(line.split()[:-1])
+        while num_syllables > self.rhyme_every and line_no_cand:
+            line_no_cand = " ".join(line_no_cand.split()[:-1])
+            line = line_no_cand + f" {selected_cand}"
             num_syllables = naive_count_syllables(line)[1]
 
         return line
@@ -131,22 +145,32 @@ class Poet:
         curr_best_poem = []
         success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
-            all_opts_line = []
             must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
             rhyme_word_candidates = self.scheme2words[rhyme_letter] if must_rhyme else None
             lines = self._generate_line_candidates(prompt, **gen_kwargs)
+            lines = [lstrip for l in lines if (lstrip := l.strip())]
 
             if rhyme_word_candidates:
+                if self.verbose:
+                    print("Adding rhyme candidates...")
                 # Replace the final xx words to plug in the rhyme candidates
                 lines = [self._add_rhyme_candidates(line, rhyme_word_candidates) for line in lines]
 
-            scores = self.score_lines(lines, curr_best_poem)
-            for sample_idx, (line, score) in enumerate(zip(lines, scores), 1):
                 if self.verbose:
-                    print(f"L. {letter_idx + 1}.{sample_idx + 1} - {line} ({score}).")
+                    print("Done adding rhyme candidates!")
 
-                if score is not None:  # Can be None if one of the scores is None
-                    all_opts_line.append((line, score))
+            scores = self.score_lines(lines, curr_best_poem)
+            if self.verbose:
+                all_opts_line = []
+                for sample_idx, (line, score) in enumerate(zip(lines, scores), 1):
+                    if self.verbose:
+                        print(f"L. {letter_idx + 1}.{sample_idx + 1} - {line} ({score}).")
+
+                    if score is not None:  # Can be None if one of the scores is None
+                        all_opts_line.append((line, score))
+            else:
+                # Faster (we do not need the constant .append, and do not need the for loop for printing the progress)
+                all_opts_line = [(line, score) for line, score in zip(lines, scores)]
 
             if not all_opts_line:
                 if self.verbose:
@@ -156,7 +180,7 @@ class Poet:
 
             # Calculate normalized values across all candidates, get their score, and sort them
             # TODO: add a score based on whether the last word is in the rhyme dictionary
-            # and how many rhyming options it has. The more the better!
+            # AND how many rhyming options it has. The more the better!
             all_opts_line = LineScore.norm_and_score(all_opts_line)
 
             best_line = None
@@ -195,7 +219,7 @@ class Poet:
 
             if self.verbose:
                 print(f"L. {letter_idx + 1} - Best line: {best_line} ({best_score})")
-                print(f"L. {letter_idx + 1} - Poem so far: {prompt}\n")
+                print(f"L. {letter_idx + 1} - Poem so far (w/o <line>): {'<line>'.join(curr_best_poem)}\n")
 
         if self.auto_move_model:
             self.model = self.model.to("cpu")
@@ -205,6 +229,7 @@ class Poet:
             rhyme_scheme=self.rhyme_scheme,
             rhyme_every=self.rhyme_every,
             success=success,
+            best_lines=curr_best_poem,
             candidates=all_opts_poem,
         )
 
@@ -223,7 +248,8 @@ class Poet:
         :param curr_best_poem: the best lines of the poem so far
         :return: the scores
         """
-        # Calculate PPL on the current full poem
+        if self.verbose:
+            print("Scoring lines...")
         poem_texts = ["".join(curr_best_poem) + line for line in lines]
         poem_ppls = self.calculate_perplexity(poem_texts)
         line_ppls = self.calculate_perplexity(lines)
@@ -243,6 +269,8 @@ class Poet:
                 rhyme_scores, syllable_scores, poem_ppls, line_ppls
             )
         ]
+        if self.verbose:
+            print("Done scoring lines!")
 
         return scores
 
@@ -269,20 +297,17 @@ class Poet:
     def calculate_perplexity(
         self,
         lines: list[str],
-        *,
-        device: DeviceLikeType | None = None,
         **model_kwargs,
     ) -> list[float | None]:
         """
         Calculate the perplexity of a line based on the model.
 
         :param lines: batch of lines to calculate the perplexity of
-        :param device: the device to use. If None, the default processing device is used (cuda if available, else cpu)
         :param model_kwargs: additional model kwargs to pass to the model call
         :return: the perplexity or None if it is NaN
         """
-        if self.auto_move_model:
-            self.model = self.model.to(self.get_processing_device(device))
+        if self.verbose:
+            print("Calculating perplexities...")
 
         ppls = []
         for batch_idx in range(0, len(lines), self.batch_size):
@@ -290,7 +315,7 @@ class Poet:
             encoded = self.tokenizer(batch, return_tensors="pt", padding=True).to(self.model.device)
             target_ids = encoded.input_ids.clone()
             outputs = self.model(**encoded, labels=target_ids, **model_kwargs)
-            batch_logits = outputs.logits
+            batch_logits = outputs.logits.detach()
             batch_labels = encoded.input_ids
 
             for logits, labels in zip(batch_logits, batch_labels):
@@ -298,13 +323,12 @@ class Poet:
                 shift_logits = logits[:-1, :].contiguous()
                 shift_labels = labels[1:].contiguous()
 
-                # Flatten the tokens
                 loss = F.cross_entropy(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
                 ppl = torch.exp(loss).item()
                 ppls.append(None if np.isnan(ppl) else ppl)
 
-        if self.auto_move_model:
-            self.model = self.model.to("cpu")
+        if self.verbose:
+            print("Done calculating perplexities!")
 
         return ppls
 
@@ -372,17 +396,30 @@ class Poet:
 
 if __name__ == "__main__":
     rhymer = Rhymer(
-        f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        # f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
+        # f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
+        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
         model_name="gpt2",
         rhymer=rhymer,
         rhyme_every=10,
-        rhyme_scheme="AABB",
+        rhyme_scheme="AAABBB",
         num_candidates=1024,
         verbose=True,
-        batch_size=512,
+        batch_size=128,
     )
-    poem = poet.generate_poem("I like to eat these apples.", do_sample=True, top_k=50, temperature=1.0)
-    print(poem.poem)
+    poem = poet.generate_poem(
+        "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
+    )
+    print("Final poem", "\n".join(poem.best_lines))
+    print("Final poem", poem.poem)
+
+    """ # BUG: first given line is not considered for the rhyming scheme
+    I like to eat these apples.
+    Now, I'm not sure if it's
+    just my apple eating habits,
+    or if it's just that I'm
+    eating them all the time.
+    """

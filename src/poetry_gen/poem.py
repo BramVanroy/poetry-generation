@@ -9,4 +9,5 @@ class Poem:
     rhyme_scheme: str
     rhyme_every: int
     success: bool
-    candidates: list[list[tuple[str, LineScore]]] = field(default_factory=list)
+    best_lines: list[str]
+    candidates: list[list[tuple[str, LineScore]]]
