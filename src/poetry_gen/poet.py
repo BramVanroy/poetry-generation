@@ -6,6 +6,8 @@ from functools import cached_property
 import numpy as np
 import torch
 import torch.nn.functional as F
+from tqdm import trange
+
 from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
@@ -72,9 +74,7 @@ class Poet:
         # TODO: optimise so that we only once have to create the tensors for the single prompt and then copy them
         prompt_batched = [prompt] * self.num_candidates
         lines = []
-        if self.verbose:
-            print("Generating lines...")
-        for batch_idx in range(0, len(prompt_batched), self.batch_size):
+        for batch_idx in trange(0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False):
             batch = prompt_batched[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt").to(self.model.device)
 
@@ -92,9 +92,6 @@ class Poet:
             )
             generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
             lines += self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
-
-        if self.verbose:
-            print("Done generating lines!")
 
         return lines
 
@@ -309,11 +306,8 @@ class Poet:
         :param model_kwargs: additional model kwargs to pass to the model call
         :return: the perplexity or None if it is NaN
         """
-        if self.verbose:
-            print("Calculating perplexities...")
-
         ppls = []
-        for batch_idx in range(0, len(lines), self.batch_size):
+        for batch_idx in trange(0, len(lines), self.batch_size, disable=not self.verbose, desc="Calculating perplexities", leave=False):
             batch = lines[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt", padding=True).to(self.model.device)
             target_ids = encoded.input_ids.clone()
@@ -329,9 +323,6 @@ class Poet:
                 loss = F.cross_entropy(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
                 ppl = torch.exp(loss).item()
                 ppls.append(None if np.isnan(ppl) else ppl)
-
-        if self.verbose:
-            print("Done calculating perplexities!")
 
         return ppls
 
@@ -399,19 +390,19 @@ class Poet:
 
 if __name__ == "__main__":
     rhymer = Rhymer(
-        # f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        # f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
-        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
-        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
+        f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
+        f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        # f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
+        # f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
-        model_name="google/gemma-2b",
+        model_name="gpt2-medium",
         rhymer=rhymer,
         rhyme_every=10,
         rhyme_scheme="AAABBB",
-        num_candidates=4096,
+        num_candidates=1024,
         verbose=True,
-        batch_size=128,
+        batch_size=48,
     )
     poem = poet.generate_poem(
         "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
