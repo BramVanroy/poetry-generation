@@ -1,7 +1,7 @@
+import functools
 import random
 import string
 from dataclasses import dataclass, field
-from functools import cached_property
 
 import numpy as np
 import torch
@@ -10,7 +10,6 @@ from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import LineScore, naive_count_syllables
-from torch._prims_common import DeviceLikeType  # noqa
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -30,6 +29,29 @@ if (
     torch.set_float32_matmul_precision("high")
 
 
+def auto_batch_size_reduction(method):
+    @functools.wraps(method)
+    def wrapper(self: Poet, *args, **kwargs):
+        if self.auto_batch_size_reduction:
+            while True:
+                try:
+                    return method(self, *args, **kwargs)
+                except torch.cuda.OutOfMemoryError as exc:
+                    if self.batch_size == 1:
+                        raise ValueError(
+                            "OutOfMemoryError triggered but batch_size is already 1 so cannot go lower."
+                        ) from exc
+                    if self.verbose:
+                        print("Caught torch.cuda.OutOfMemoryError, reducing batch_size by 4 and retrying...")
+                    self.batch_size = max(self.batch_size - 4, 1)
+                    # Clear the current CUDA memory to prevent accumulation of unused memory.
+                    torch.cuda.empty_cache()
+        else:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 @dataclass
 class Poet:
     model_name: str
@@ -41,6 +63,7 @@ class Poet:
     all_rhmyme_candidates: bool = False
     device_map: str | dict | None = None
     use_torch_compile: bool = False
+    auto_batch_size_reduction: bool = True
     verbose: bool = False
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
@@ -68,7 +91,8 @@ class Poet:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
 
-    @torch.inference_mode()
+    @torch.inference_mode
+    @auto_batch_size_reduction
     def _generate_line_candidates(self, prompt: str, **gen_kwargs) -> list[str]:
         """
         Generate a line from a prompt.
@@ -130,6 +154,7 @@ class Poet:
     def generate_poem(
         self,
         prompt: str,
+        avoid_same_rhyme_repetition: bool = True,
         **gen_kwargs,
     ) -> Poem:
         """
@@ -141,7 +166,7 @@ class Poet:
         scheme, e.g. AABB means 4 lines.
 
         :param prompt: initial text that serves as a prompt
-        :param device: the device to use. If None, the default processing device is used (cuda if available, else cpu)
+        :param avoid_same_rhyme_repetition: whether to try to avoid repeating the same rhyme word for a letter
         :param gen_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
         'max_new_tokens=50' by default.
         :return: the poem
@@ -191,8 +216,6 @@ class Poet:
                 break
 
             # Calculate normalized values across all candidates, get their score, and sort them
-            # TODO: add a score based on whether the last word is in the rhyme dictionary
-            # AND how many rhyming options it has. The more the better!
             all_opts_line = LineScore.norm_and_score(all_opts_line)
 
             best_line = None
@@ -222,12 +245,18 @@ class Poet:
                         print(f"Set the rhyming words for letter {rhyme_letter} to {last_word}: {rhyming_words}")
                         break
                 else:
-                    # Don't need to loop further than the best line (first one) if we know what to rhyme on
-                    last_word = best_line.split()[-1].strip(string.punctuation)
-                    try:
-                        self.scheme2words[rhyme_letter].remove(last_word)
-                    except ValueError:
-                        pass
+                    if avoid_same_rhyme_repetition:
+                        # Don't need to loop further than the best line (first one) if we know what to rhyme on
+                        # Try to remove the current last word so that we don't rhyme on the same word again
+                        # but only if there are enough other options left
+                        last_word = best_line.split()[-1].strip(string.punctuation)
+                        num_rhymes_left = self.rhyme_scheme[letter_idx + 1 :].count(rhyme_letter)
+                        try:
+                            # This does not always work because
+                            if len(self.scheme2words[rhyme_letter]) > num_rhymes_left:
+                                self.scheme2words[rhyme_letter].remove(last_word)
+                        except ValueError:
+                            pass
 
                     break
 
@@ -289,7 +318,8 @@ class Poet:
 
         return scores
 
-    @torch.inference_mode()
+    @torch.inference_mode
+    @auto_batch_size_reduction
     def calculate_perplexity(
         self,
         lines: list[str],
@@ -402,7 +432,7 @@ if __name__ == "__main__":
         device_map="auto",
         use_torch_compile=False,
         verbose=True,
-        batch_size=48,
+        batch_size=128,
     )
     poem = poet.generate_poem(
         "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
