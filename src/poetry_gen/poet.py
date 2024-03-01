@@ -35,9 +35,10 @@ def auto_batch_size_reduction(method):
     batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
     batch size and will instead immediately raise the OutOfMemoryError.
     """
+
     @functools.wraps(method)
-    def wrapper(self: Poet, *args, **kwargs):
-        if self.auto_batch_size_reduction:
+    def wrapper(self: "Poet", *args, **kwargs):
+        if self.auto_reduce_batch_size:
             while True:
                 try:
                     return method(self, *args, **kwargs)
@@ -46,9 +47,12 @@ def auto_batch_size_reduction(method):
                         raise ValueError(
                             "OutOfMemoryError triggered but batch_size is already 1 so cannot go lower."
                         ) from exc
+
+                    self.batch_size = max(self.batch_size // 2, 1)
                     if self.verbose:
-                        print("Caught torch.cuda.OutOfMemoryError, reducing batch_size by 4 and retrying...")
-                    self.batch_size = max(self.batch_size - 4, 1)
+                        print(
+                            f"Caught torch.cuda.OutOfMemoryError, dividing batch size by two ({self.batch_size}) and retrying..."
+                        )
                     # Clear the current CUDA memory to prevent accumulation of unused memory.
                     torch.cuda.empty_cache()
         else:
@@ -68,7 +72,7 @@ class Poet:
     all_rhmyme_candidates: bool = False
     device_map: str | dict | None = None
     use_torch_compile: bool = False
-    auto_batch_size_reduction: bool = True
+    auto_reduce_batch_size: bool = True
     verbose: bool = False
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
@@ -437,7 +441,7 @@ if __name__ == "__main__":
         device_map="auto",
         use_torch_compile=False,
         verbose=True,
-        batch_size=128,
+        batch_size=1024,
     )
     poem = poet.generate_poem(
         "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
