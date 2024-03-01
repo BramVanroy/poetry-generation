@@ -35,6 +35,7 @@ dependencies = [
     "datasets==2.16.*",
     "huggingface-hub==0.20.*",
     "pandas==2.*",
+    "phyme==0.0.9",
     "torch==2.*",
     "tqdm",
     "transformers<5",
