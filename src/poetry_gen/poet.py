@@ -51,7 +51,8 @@ def auto_batch_size_reduction(method):
                     self.batch_size = max(self.batch_size // 2, 1)
                     if self.verbose:
                         print(
-                            f"Caught torch.cuda.OutOfMemoryError, dividing batch size by two ({self.batch_size}) and retrying..."
+                            f"Caught torch.cuda.OutOfMemoryError, dividing batch size by two ({self.batch_size})"
+                            f" and retrying..."
                         )
                     # Clear the current CUDA memory to prevent accumulation of unused memory.
                     torch.cuda.empty_cache()
