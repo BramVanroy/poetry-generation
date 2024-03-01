@@ -100,14 +100,16 @@ class Poet:
         if not self.tokenizer.pad_token_id:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
+        self._initial_batch_size = self.batch_size
 
     @torch.inference_mode
     @auto_batch_size_reduction
-    def _generate_line_candidates(self, prompt: str, **gen_kwargs) -> list[str]:
+    def _generate_line_candidates(self, prompt: str, only_return_generation: bool = True, **gen_kwargs) -> list[str]:
         """
         Generate a line from a prompt.
 
         :param prompt: initial text that serves as a prompt
+        :param only_return_generation: whether to only return the generations
         :param gen_kwargs: keyword argyments to pass to the generate call
         :return: the generated line
         """
@@ -131,7 +133,10 @@ class Poet:
                 pad_token_id=self.tokenizer.eos_token_id,
                 **gen_kwargs,
             )
-            generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
+            if only_return_generation:
+                generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
+            else:
+                generated_tokens = generated
             lines += self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
 
         return lines
@@ -161,6 +166,19 @@ class Poet:
 
         return lines
 
+    def _verify_init_prompt(self, prompt: str) -> bool:
+        num_syllables = naive_count_syllables(prompt)[1]
+        if num_syllables > self.rhyme_every:
+            raise ValueError(
+                f"Prompt is longer ({num_syllables}) than 'rhyme_every' ({self.rhyme_every}), which is not allowed."
+                f" 'prompt' input must be equal to or shorter than 'rhyme_every'."
+            )
+        return num_syllables == self.rhyme_every
+
+    def _line_postprocessing(self, line: str) -> str:
+        line = " ".join(line.split())
+        return line
+
     def generate_poem(
         self,
         prompt: str,
@@ -183,14 +201,24 @@ class Poet:
         """
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
 
+        prompt_perfect_size = self._verify_init_prompt(prompt)
+
         all_opts_poem = []
         curr_best_poem = []
         success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
             must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
             rhyme_word_candidates = self.scheme2words[rhyme_letter] if must_rhyme else None
-            lines = self._generate_line_candidates(prompt, **gen_kwargs)
+
+            if prompt_perfect_size and letter_idx == 0:
+                lines = [prompt]
+            else:
+                lines = self._generate_line_candidates(
+                    prompt, only_return_generation=letter_idx != 0, **gen_kwargs
+                )
+
             lines = [lstrip for l in lines if (lstrip := l.strip())]
+            lines = [self._line_postprocessing(line) for line in lines]
 
             if rhyme_word_candidates:
                 if self.verbose:
@@ -199,8 +227,8 @@ class Poet:
                 # in "suitable places"
                 lines = [
                     added_line
-                    for added_line in self._add_rhyme_candidates(line, rhyme_word_candidates)
                     for line in lines
+                    for added_line in self._add_rhyme_candidates(line, rhyme_word_candidates)
                 ]
 
                 if self.verbose:
@@ -255,8 +283,8 @@ class Poet:
                         print(f"Set the rhyming words for letter {rhyme_letter} to {last_word}: {rhyming_words}")
                         break
                 else:
+                    # Don't need to loop further than the best line (first one) if we know what to rhyme on
                     if avoid_same_rhyme_repetition:
-                        # Don't need to loop further than the best line (first one) if we know what to rhyme on
                         # Try to remove the current last word so that we don't rhyme on the same word again
                         # but only if there are enough other options left
                         last_word = best_line.split()[-1].strip(string.punctuation)
@@ -287,6 +315,8 @@ class Poet:
             candidates=all_opts_poem,
         )
 
+        # Reset batch size
+        self.batch_size = self._initial_batch_size
         return final_poem
 
     def score_lines(
@@ -305,8 +335,9 @@ class Poet:
         if self.verbose:
             print("Scoring lines...")
         poem_texts = ["".join(curr_best_poem) + line for line in lines]
-        poem_ppls = self.calculate_perplexity(poem_texts)
+
         line_ppls = self.calculate_perplexity(lines)
+        poem_ppls = self.calculate_perplexity(poem_texts)
 
         rhyme_scores = [self.calculate_rhyme_score(line, curr_best_poem) for line in lines]
         syllable_scores = [self.calculate_syllable_score(line) for line in lines]
@@ -427,32 +458,35 @@ class Poet:
 
 
 if __name__ == "__main__":
-    rhymer = Rhymer(
-        # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
-        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
-        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
-    )
-    poet = Poet(
-        model_name="gpt2-medium",
-        rhymer=rhymer,
-        rhyme_every=10,
-        rhyme_scheme="AAABBB",
-        num_candidates=2048,
-        device_map="auto",
-        use_torch_compile=False,
-        verbose=True,
-        batch_size=1024,
-    )
-    poem = poet.generate_poem(
-        "I like to eat these apples.", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
-    )
-    print("Final poem:\n===========\n", "\n".join(poem.best_lines))
+    poems = []
+    for _ in range(5):
+        rhymer = Rhymer(
+            # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
+            # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
+            f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
+            f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
+        )
+        poet = Poet(
+            model_name="gpt2-large",
+            rhymer=rhymer,
+            rhyme_every=10,
+            rhyme_scheme="AABBCC",
+            num_candidates=1024,
+            device_map="auto",
+            use_torch_compile=False,
+            verbose=True,
+            batch_size=1024,
+        )
+        poem = poet.generate_poem("The bear did not like you at all. ", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1)
+        poems.append(poem)
 
-    """ # BUG: first given line is not considered for the rhyming scheme
-    I like to eat these apples.
-    Now, I'm not sure if it's
-    just my apple eating habits,
-    or if it's just that I'm
-    eating them all the time.
-    """
+    for poem in poems:
+        print("Final poem:\n===========\n", "\n".join(poem.best_lines))
+
+        """ # BUG: first given line is not considered for the rhyming scheme
+        I like to eat these apples.
+        Now, I'm not sure if it's
+        just my apple eating habits,
+        or if it's just that I'm
+        eating them all the time.
+        """
