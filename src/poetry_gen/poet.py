@@ -30,6 +30,11 @@ if (
 
 
 def auto_batch_size_reduction(method):
+    """
+    Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
+    batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
+    batch size and will instead immediately raise the OutOfMemoryError.
+    """
     @functools.wraps(method)
     def wrapper(self: Poet, *args, **kwargs):
         if self.auto_batch_size_reduction:
