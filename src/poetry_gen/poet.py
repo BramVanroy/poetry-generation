@@ -40,6 +40,7 @@ class Poet:
     num_candidates: int = 5
     auto_move_model: bool = True
     batch_size: int = 4
+    all_rhmyme_candidates: bool = False
     verbose: bool = False
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
@@ -95,25 +96,30 @@ class Poet:
 
         return lines
 
-    def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> str:
+    def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> list[str]:
         """
         Add rhyme candidates to the line.
-        TODO: instead of using a random rhyme, use ALL rhyme candidates
         :param line: the line to add rhyme candidates to
         :param rhyme_word_candidates: the rhyme word candidates
         :return: the line with rhyme candidates
         """
         line_no_cand = line
-        selected_cand = random.choice(rhyme_word_candidates)
-        line = line_no_cand + f" {selected_cand}"
-        num_syllables = naive_count_syllables(line)[1]
+        lines = []
+        if not self.all_rhmyme_candidates:
+            rhyme_word_candidates = [random.choice(rhyme_word_candidates)]
 
-        while num_syllables > self.rhyme_every and line_no_cand:
-            line_no_cand = " ".join(line_no_cand.split()[:-1])
+        for selected_cand in rhyme_word_candidates:
             line = line_no_cand + f" {selected_cand}"
             num_syllables = naive_count_syllables(line)[1]
 
-        return line
+            while num_syllables > self.rhyme_every and line_no_cand:
+                line_no_cand = " ".join(line_no_cand.split()[:-1])
+                line = line_no_cand + f" {selected_cand}"
+                num_syllables = naive_count_syllables(line)[1]
+
+            lines.append(line)
+
+        return lines
 
     def generate_poem(
         self,
@@ -152,8 +158,10 @@ class Poet:
             if rhyme_word_candidates:
                 if self.verbose:
                     print("Adding rhyme candidates...")
-                # Replace the final xx words to plug in the rhyme candidates
-                lines = [self._add_rhyme_candidates(line, rhyme_word_candidates) for line in lines]
+                # Replace the final xx words to plug in the rhyme candidates. All rhyme candidates will be added
+                # in "suitable places"
+                lines = [added_line for added_line in self._add_rhyme_candidates(line, rhyme_word_candidates)
+                         for line in lines]
 
                 if self.verbose:
                     print("Done adding rhyme candidates!")
@@ -212,7 +220,6 @@ class Poet:
                     # Don't need to loop further than the best line (first one) if we know what to rhyme on
                     break
 
-            # TODO: maybe (?) remove the last word of best line from the rhyming word options (if enough other alternatives to complete the rhyme scheme)
             all_opts_poem.append(all_opts_line)
             curr_best_poem.append(best_line)
             prompt += best_line
@@ -390,13 +397,13 @@ class Poet:
 
 if __name__ == "__main__":
     rhymer = Rhymer(
-        f_word2rhyme=r"F:\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        f_rhyme2word=r"F:\python\poetry-generation\data\rhymeDictionary_inv_en.pickle",
+        r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
+        r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
         # f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
         # f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
-        model_name="gpt2-medium",
+        model_name="gpt2",
         rhymer=rhymer,
         rhyme_every=10,
         rhyme_scheme="AAABBB",
