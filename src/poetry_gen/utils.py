@@ -22,9 +22,18 @@ class LineScore:
         min_ppl_line, max_ppl_line = min(ppls_line), max(ppls_line)
 
         for line, linescore in linescores:
-            # between 0 and 1. 1-x so higher=better
-            linescore.norm_ppl_poem = 1 - (linescore.ppl_poem - min_ppl_poem) / (max_ppl_poem - min_ppl_poem)
-            linescore.norm_ppl_line = 1 - (linescore.ppl_line - min_ppl_line) / (max_ppl_line - min_ppl_line)
+            # Avoid ZeroDivisionError when min==max
+            if min_ppl_poem != max_ppl_poem:
+                # between 0 and 1. 1-x so higher=better
+                linescore.norm_ppl_poem = 1 - (linescore.ppl_poem - min_ppl_poem) / (max_ppl_poem - min_ppl_poem)
+            else:
+                linescore.norm_ppl_poem = 1
+
+            if min_ppl_line != max_ppl_line:
+                linescore.norm_ppl_line = 1 - (linescore.ppl_line - min_ppl_line) / (max_ppl_line - min_ppl_line)
+            else:
+                linescore.norm_ppl_line = 1
+
             # Add a small value to avoid division by zero
             linescore.score = 4 / (
                 1 / max(0.000001, linescore.rhyme_score)

@@ -6,13 +6,12 @@ from functools import cached_property
 import numpy as np
 import torch
 import torch.nn.functional as F
-from tqdm import trange
-
 from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import LineScore, naive_count_syllables
 from torch._prims_common import DeviceLikeType  # noqa
+from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -38,9 +37,10 @@ class Poet:
     rhyme_every: int = 7
     rhyme_scheme: str = "AABB"
     num_candidates: int = 5
-    auto_move_model: bool = True
     batch_size: int = 4
     all_rhmyme_candidates: bool = False
+    device_map: str | dict | None = None
+    use_torch_compile: bool = False
     verbose: bool = False
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
@@ -49,14 +49,19 @@ class Poet:
     scheme2words: dict[str, list[str]] = field(init=False)
 
     def __post_init__(self):
-        # TODO: use device_map="auto" (needed for the big models) but check whether that still allows us
-        # to move to/from cpu easily
-        self.model = AutoModelForCausalLM.from_pretrained(self.model_name, **self.model_init_kwargs)
+        self.model = AutoModelForCausalLM.from_pretrained(
+            self.model_name, device_map=self.device_map, **self.model_init_kwargs
+        )
         self.model.eval()
-        try:
-            self.model = torch.compile(self.model)  # noqa
-        except RuntimeError:  # Not supported on Windows
-            pass
+        if self.use_torch_compile:
+            try:
+                self.model = torch.compile(self.model)  # noqa
+                if self.verbose:
+                    print("Compiled the model with torch.compile!")
+            except RuntimeError:  # Not supported on Windows
+                if self.verbose:
+                    print("torch.compile not supported. Skipping...")
+                pass
 
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name, **self.tokenizer_init_kwargs)
         if not self.tokenizer.pad_token_id:
@@ -72,10 +77,11 @@ class Poet:
         :param gen_kwargs: keyword argyments to pass to the generate call
         :return: the generated line
         """
-        # TODO: optimise so that we only once have to create the tensors for the single prompt and then copy them
         prompt_batched = [prompt] * self.num_candidates
         lines = []
-        for batch_idx in trange(0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False):
+        for batch_idx in trange(
+            0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
+        ):
             batch = prompt_batched[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt").to(self.model.device)
 
@@ -124,7 +130,6 @@ class Poet:
     def generate_poem(
         self,
         prompt: str,
-        device: DeviceLikeType | None = None,
         **gen_kwargs,
     ) -> Poem:
         """
@@ -141,9 +146,6 @@ class Poet:
         'max_new_tokens=50' by default.
         :return: the poem
         """
-        if self.auto_move_model:
-            self.model = self.model.to(self.get_processing_device(device))
-
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
 
         all_opts_poem = []
@@ -160,8 +162,11 @@ class Poet:
                     print("Adding rhyme candidates...")
                 # Replace the final xx words to plug in the rhyme candidates. All rhyme candidates will be added
                 # in "suitable places"
-                lines = [added_line for added_line in self._add_rhyme_candidates(line, rhyme_word_candidates)
-                         for line in lines]
+                lines = [
+                    added_line
+                    for added_line in self._add_rhyme_candidates(line, rhyme_word_candidates)
+                    for line in lines
+                ]
 
                 if self.verbose:
                     print("Done adding rhyme candidates!")
@@ -218,6 +223,12 @@ class Poet:
                         break
                 else:
                     # Don't need to loop further than the best line (first one) if we know what to rhyme on
+                    last_word = best_line.split()[-1].strip(string.punctuation)
+                    try:
+                        self.scheme2words[rhyme_letter].remove(last_word)
+                    except ValueError:
+                        pass
+
                     break
 
             all_opts_poem.append(all_opts_line)
@@ -227,9 +238,6 @@ class Poet:
             if self.verbose:
                 print(f"L. {letter_idx + 1} - Best line: {best_line} ({best_score})")
                 print(f"L. {letter_idx + 1} - Poem so far (w/o <line>): {'<line>'.join(curr_best_poem)}\n")
-
-        if self.auto_move_model:
-            self.model = self.model.to("cpu")
 
         final_poem = Poem(
             prompt,
@@ -281,25 +289,6 @@ class Poet:
 
         return scores
 
-    @cached_property
-    def default_processing_device(self) -> torch.device:
-        """
-        Get the default processing device.
-
-        :return: the default processing device
-        """
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    def get_processing_device(self, device: DeviceLikeType | None) -> torch.device:
-        """
-        Get the selected processing device. If None, the default processing device is used (cuda if available,
-        else cpu).
-
-        :param device: the device to use
-        :return: the processing device
-        """
-        return self.default_processing_device if device is None else torch.device(device)
-
     @torch.inference_mode()
     def calculate_perplexity(
         self,
@@ -314,7 +303,9 @@ class Poet:
         :return: the perplexity or None if it is NaN
         """
         ppls = []
-        for batch_idx in trange(0, len(lines), self.batch_size, disable=not self.verbose, desc="Calculating perplexities", leave=False):
+        for batch_idx in trange(
+            0, len(lines), self.batch_size, disable=not self.verbose, desc="Calculating perplexities", leave=False
+        ):
             batch = lines[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt", padding=True).to(self.model.device)
             target_ids = encoded.input_ids.clone()
@@ -397,17 +388,19 @@ class Poet:
 
 if __name__ == "__main__":
     rhymer = Rhymer(
-        r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
-        r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
-        # f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
-        # f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
+        # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
+        # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
+        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
+        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
     )
     poet = Poet(
-        model_name="gpt2",
+        model_name="gpt2-medium",
         rhymer=rhymer,
         rhyme_every=10,
         rhyme_scheme="AAABBB",
-        num_candidates=1024,
+        num_candidates=2048,
+        device_map="auto",
+        use_torch_compile=False,
         verbose=True,
         batch_size=48,
     )
