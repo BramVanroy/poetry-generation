@@ -7,13 +7,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from poetry_gen.poem import Poem
-from poetry_gen.processors import RhymeLineStopper
+from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import LineScore, naive_count_syllables
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
+    LogitsProcessorList,
     PreTrainedModel,
     PreTrainedTokenizer,
     StoppingCriteriaList,
@@ -126,10 +127,16 @@ class Poet:
                 prompt_length=encoded.input_ids.shape[-1],
                 rhyme_every=self.rhyme_every,
             )
+            rhyme_constraints = RhymeLogitsProcessor(
+                tokenizer=self.tokenizer,
+                prompt_length=encoded.input_ids.shape[-1],
+                rhyme_every=self.rhyme_every,
+            )
 
             generated = self.model.generate(
                 **encoded,
                 stopping_criteria=StoppingCriteriaList([rhyme_stopper]),
+                logits_processor=LogitsProcessorList([rhyme_constraints]),
                 pad_token_id=self.tokenizer.eos_token_id,
                 **gen_kwargs,
             )
@@ -411,51 +418,25 @@ class Poet:
     def calculate_rhyme_score(self, line: str, curr_best_poem: list[str]) -> float | None:
         """
         Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
-        rhymes with the previous lines according to the rhyme scheme.
+        rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
+        the score will be the number of rhyming words that can be found for it.
 
         :param line: the line to calculate the rhyme score of
         :param curr_best_poem: the best lines of the poem so far
         :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
         """
-        if not self.rhymer.custom_word2rhyme:
-            return 0.0
-
-        word2rhyme = self.rhymer.custom_word2rhyme
-
         curr_line_idx = len(curr_best_poem)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
-
-        # If this is the first index that has this rhyme letter, return a score 1.0
-        if curr_rhyme_letter not in self.rhyme_scheme[:curr_line_idx]:
-            return 1.0
-
-        first_rhyme_idx = self.rhyme_scheme.index(curr_rhyme_letter)
-        first_line_with_rhyme = curr_best_poem[first_rhyme_idx]
-
-        rhyme_word = first_line_with_rhyme.split()[-1].strip(string.punctuation)
-        try:
-            rhyme = word2rhyme[rhyme_word]
-        except KeyError:
-            if self.verbose:
-                print(f"First rhyme word for letter {curr_rhyme_letter} not found in rhyme dictionary: {rhyme_word}")
-            return 0.0
-
         last_word = line.split()[-1].strip(string.punctuation)
-        try:
-            last_word_rhyme = word2rhyme[last_word]
-        except KeyError:
-            if self.verbose:
-                print(f"Word not found in rhyme dictionary: {last_word}")
-            return 0.0
+        rhyming_words = self.rhymer.get_rhyming_words(last_word)
 
-        if rhyme[-1] == last_word_rhyme[-1]:
-            # For variability, we prefer if the onset of the last syllable is different between the two words
-            if rhyme[0] != last_word_rhyme[0]:
+        if curr_rhyme_letter in self.scheme2words:
+            return len(rhyming_words)
+        else:
+            if last_word in self.scheme2words[curr_rhyme_letter]:
                 return 1.0
             else:
-                return 0.5
-        else:
-            return 0.0
+                return 0.0
 
     def calculate_syllable_score(self, line: str) -> float:
         """
@@ -480,10 +461,10 @@ if __name__ == "__main__":
             f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
         )
         poet = Poet(
-            model_name="gpt2-large",
+            model_name="gpt2-medium",
             rhymer=rhymer,
             rhyme_every=10,
-            rhyme_scheme="AABBCC",
+            rhyme_scheme="AAABBB",
             num_candidates=1024,
             device_map="auto",
             use_torch_compile=False,
@@ -491,7 +472,7 @@ if __name__ == "__main__":
             batch_size=1024,
         )
         poem = poet.generate_poem(
-            "The bear did not like you at all. ", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
+            "The winds blow", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
         )
         poems.append(poem)
 

@@ -1,4 +1,3 @@
-import random
 import string
 
 import torch
@@ -10,45 +9,40 @@ class RhymeLogitsProcessor(LogitsProcessor):
     def __init__(
         self,
         tokenizer: PreTrainedTokenizer,
-        suggested_rhyme_word: str,
+        prompt_length: int,
         rhyme_every: int = 7,
         verbose: bool = False,
         *args,
         **kwargs,
     ):
+        """
+        :param tokenizer: pretrained tokenizer
+        :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
+        :param rhyme_every: number of syllables after which to stop
+        """
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer
-        self.suggested_rhyme_word = suggested_rhyme_word
+        self.prompt_length = prompt_length
         self.rhyme_every = rhyme_every
         self.verbose = verbose
 
-        self.rhyme_ids = self.tokenizer.encode(suggested_rhyme_word, return_tensors="pt")
-        self.rhyme_start = self.rhyme_every - naive_count_syllables(self.suggested_rhyme_word)[1]
+        try:
+            # Only works for GPT2-like tokenizers
+            self.ids_start_with_punct = torch.LongTensor(
+                [
+                    token_id
+                    for token, token_id in self.tokenizer.vocab.items()
+                    if token.lstrip("Ġ").startswith(tuple(string.punctuation))
+                ]
+            )
+        except Exception:
+            raise ValueError("Currently only GPT2-like tokenizers are supported that have a vocab attribute")
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
-        """
-        TODO: make sure that we can't start with a punctuation mark and that the text can't contain newlines
-        """
-        if input_ids.size(0) != 1:
-            raise ValueError("Only batch_size=1 is supported for now")
-
-        input_ids = input_ids[0].tolist()
-        text = self.tokenizer.decode(input_ids)
-        num_syllables = naive_count_syllables(text)[1]
-
-        if num_syllables >= self.rhyme_start:
-            # Force add the whole word by adding new dimensions to the score, and setting the scores for its
-            # subword units to +inf
-            print(scores.size())
-            empty_tensor = torch.zeros(
-                self.rhyme_ids.size(0), scores.size(1), dtype=scores.dtype, device=scores.device
-            )
-            for idx in self.rhyme_ids:
-                empty_tensor[:, idx] = 100.0
-            print(empty_tensor.size())
-            scores = torch.cat([scores, empty_tensor], dim=0)
-            print(scores.size())
-
+        # If this is the first token that is being generated after the prompt, make sure that we won't generate
+        # any tokens that start with punctiation
+        if input_ids.size(1) - self.prompt_length == 0:
+            scores[:, self.ids_start_with_punct] = -torch.inf
         return scores
 
 

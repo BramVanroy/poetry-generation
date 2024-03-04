@@ -1,5 +1,6 @@
 import pickle
 import re
+import string
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
@@ -87,10 +88,17 @@ class Rhymer:
         rhyming_words = []
         if self.custom_word2rhyme and word in self.custom_word2rhyme:
             rhyme = self.custom_word2rhyme[word][-1]
-            rhyming_words = self.custom_rhyme2words[rhyme]
+            try:
+                rhyming_words = self.custom_rhyme2words[rhyme]
+            except KeyError:
+                pass
 
-        rhyming_words.extend(self._phyme_get_rhyming_words(word, phyme_rhyme_type, phyme_num_syllables))
+        try:
+            rhyming_words.extend(self._phyme_get_rhyming_words(word, phyme_rhyme_type, phyme_num_syllables))
+        except KeyError:
+            pass
 
+        rhyming_words = [word.strip(string.punctuation) for word in rhyming_words]
         rhyming_words = list(sorted(set(rhyming_words)))
 
         return rhyming_words
