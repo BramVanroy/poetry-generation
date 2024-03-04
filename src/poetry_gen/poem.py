@@ -1,6 +1,6 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from poetry_gen.utils import LineScore
+from poetry_gen.linescore import LineScore
 
 
 @dataclass

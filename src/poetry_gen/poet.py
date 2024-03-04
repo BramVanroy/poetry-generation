@@ -9,7 +9,8 @@ import torch.nn.functional as F
 from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
-from poetry_gen.utils import LineScore, naive_count_syllables
+from poetry_gen.utils import naive_count_syllables
+from poetry_gen.linescore import LineScore
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -461,18 +462,24 @@ if __name__ == "__main__":
             f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
         )
         poet = Poet(
-            model_name="gpt2-medium",
+            model_name="mistralai/Mistral-7B-v0.1",
+            device_map="auto",
+            model_init_kwargs={"load_in_8bit": True},
             rhymer=rhymer,
             rhyme_every=10,
-            rhyme_scheme="AAABBB",
+            rhyme_scheme="AABBCCDD",
             num_candidates=1024,
-            device_map="auto",
             use_torch_compile=False,
             verbose=True,
-            batch_size=1024,
+            batch_size=16,
         )
         poem = poet.generate_poem(
-            "The winds blow", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
+            "The winds blow",
+            do_sample=True,
+            top_k=15,
+            temperature=1.0,
+            repetition_penalty=1.1,
+            no_repeat_ngram_size=2,
         )
         poems.append(poem)
 

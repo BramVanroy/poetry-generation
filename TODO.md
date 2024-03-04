@@ -1,4 +1,3 @@
 # TODO
-- add a line score based on whether the last word is in the rhyme dictionary AND how many rhyming options it has. The more the better!
-- add logitsprocessor that allows the addition of punctuation at the end, even after num syllables has been reached, but only if probability is high enough - otherwise EOS
-- build beam search like progression
+- build beam search like progression  based on our scoring scheme
+- make "rhyme every" dynamic based on the rhyming scheme (or just in general), e.g. allow a list of ints that must be same size as rhyme_scheme
