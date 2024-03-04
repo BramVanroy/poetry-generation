@@ -7,7 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from poetry_gen.poem import Poem
-from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
+from poetry_gen.processors import RhymeLineStopper
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import LineScore, naive_count_syllables
 from tqdm import trange
@@ -102,7 +102,7 @@ class Poet:
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
         self._initial_batch_size = self.batch_size
 
-    @torch.inference_mode
+    @torch.inference_mode()
     @auto_batch_size_reduction
     def _generate_line_candidates(self, prompt: str, only_return_generation: bool = True, **gen_kwargs) -> list[str]:
         """
@@ -167,6 +167,14 @@ class Poet:
         return lines
 
     def _verify_init_prompt(self, prompt: str) -> bool:
+        """
+        Verify the initial prompt by making sure it is not longer than 'rhyme_every'. It returns whether the prompt
+        has the perfect size or not (same number of syllables as 'rhyme_every'). This can then be used to determine
+        whether the line should be completed or that we can start generating the next line.
+
+        :param prompt: the prompt to verify
+        :return: whether the prompt has the perfect size or not
+        """
         num_syllables = naive_count_syllables(prompt)[1]
         if num_syllables > self.rhyme_every:
             raise ValueError(
@@ -175,7 +183,14 @@ class Poet:
             )
         return num_syllables == self.rhyme_every
 
-    def _line_postprocessing(self, line: str) -> str:
+    @staticmethod
+    def _line_postprocessing(line: str) -> str:
+        """
+        Postprocess a line after generation.
+
+        :param line: the line to postprocess
+        :return: the postprocessed line
+        """
         line = " ".join(line.split())
         return line
 
@@ -213,11 +228,9 @@ class Poet:
             if prompt_perfect_size and letter_idx == 0:
                 lines = [prompt]
             else:
-                lines = self._generate_line_candidates(
-                    prompt, only_return_generation=letter_idx != 0, **gen_kwargs
-                )
+                lines = self._generate_line_candidates(prompt, only_return_generation=letter_idx != 0, **gen_kwargs)
 
-            lines = [lstrip for l in lines if (lstrip := l.strip())]
+            lines = [lstrip for line in lines if (lstrip := line.strip())]
             lines = [self._line_postprocessing(line) for line in lines]
 
             if rhyme_word_candidates:
@@ -359,7 +372,7 @@ class Poet:
 
         return scores
 
-    @torch.inference_mode
+    @torch.inference_mode()
     @auto_batch_size_reduction
     def calculate_perplexity(
         self,
@@ -477,7 +490,9 @@ if __name__ == "__main__":
             verbose=True,
             batch_size=1024,
         )
-        poem = poet.generate_poem("The bear did not like you at all. ", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1)
+        poem = poet.generate_poem(
+            "The bear did not like you at all. ", do_sample=True, top_k=15, temperature=1.0, repetition_penalty=1.1
+        )
         poems.append(poem)
 
     for poem in poems:
