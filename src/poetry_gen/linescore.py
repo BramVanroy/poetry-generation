@@ -19,6 +19,10 @@ class LineScore:
         all_scores = [getattr(linescore[1], attr) for linescore in linescores]
         return min(all_scores), max(all_scores)
 
+    def _norm_attribute(self, min_attr: float | int, max_attr: float | int, attr: str):
+        value = 1 - (getattr(self, attr) - min_attr) / (max_attr - min_attr) if min_attr != max_attr else 1
+        setattr(self, f"norm_{attr}", value)
+
     @classmethod
     def norm_and_score(cls, linescores: list[tuple[str, "LineScore"]]) -> list[tuple[str, "LineScore"]]:
         # Set norm_ppl by normalizing `ppl` based on the min/max ppl values in the given linescores
@@ -30,28 +34,18 @@ class LineScore:
         for line, linescore in linescores:
             # Avoid ZeroDivisionError when min==max
             # between 0 and 1. 1-x so higher=better
-            linescore.norm_rhyme_score = (
-                1 - (linescore.rhyme_score - min_rhyme_score) / (max_rhyme_score - min_rhyme_score)
-                if min_rhyme_score != max_rhyme_score
-                else 1
-            )
-            linescore.norm_ppl_poem = (
-                1 - (linescore.ppl_poem - min_ppl_poem) / (max_ppl_poem - min_ppl_poem)
-                if min_ppl_poem != max_ppl_poem
-                else 1
-            )
-            linescore.norm_ppl_line = (
-                1 - (linescore.ppl_line - min_ppl_line) / (max_ppl_line - min_ppl_line)
-                if min_ppl_line != max_ppl_line
-                else 1
-            )
+            linescore._norm_attribute(min_rhyme_score, max_rhyme_score, "rhyme_score")
+            linescore._norm_attribute(min_ppl_poem, max_ppl_poem, "ppl_poem")
+            linescore._norm_attribute(min_ppl_line, max_ppl_line, "ppl_line")
 
             # Add a small value to avoid division by zero
             linescore.score = harmonic_mean(
-                [linescore.norm_rhyme_score,
-                linescore.syllable_score,
-                linescore.norm_ppl_poem,
-                linescore.norm_ppl_line]
+                [
+                    linescore.norm_rhyme_score,
+                    linescore.syllable_score,
+                    linescore.norm_ppl_poem,
+                    linescore.norm_ppl_line,
+                ]
             )
 
         # Sort by score

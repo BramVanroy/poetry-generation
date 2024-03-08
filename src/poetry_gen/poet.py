@@ -6,11 +6,11 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 import torch.nn.functional as F
+from poetry_gen.linescore import LineScore
 from poetry_gen.poem import Poem
 from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import naive_count_syllables
-from poetry_gen.linescore import LineScore
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -462,7 +462,7 @@ if __name__ == "__main__":
             f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
         )
         poet = Poet(
-            model_name="mistralai/Mistral-7B-v0.1",
+            model_name="gpt2",
             device_map="auto",
             model_init_kwargs={"load_in_8bit": True},
             rhymer=rhymer,
