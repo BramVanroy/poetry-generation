@@ -22,15 +22,6 @@ from transformers import (
 )
 
 
-if (
-    torch.cuda.is_available()
-    and not torch.backends.cuda.matmul.allow_tf32
-    and torch.cuda.get_device_capability() >= (8, 0)
-):
-    # I am speed
-    torch.set_float32_matmul_precision("high")
-
-
 def auto_batch_size_reduction(method):
     """
     Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
@@ -454,7 +445,7 @@ class Poet:
 
 if __name__ == "__main__":
     poems = []
-    for _ in range(5):
+    for _ in range(1):
         rhymer = Rhymer(
             # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
             # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
