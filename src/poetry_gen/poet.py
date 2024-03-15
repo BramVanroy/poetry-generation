@@ -8,7 +8,9 @@ import torch
 import torch.nn.functional as F
 from poetry_gen.linescore import LineScore
 from poetry_gen.poem import Poem
-from poetry_gen.processors import RhymeLineStopper, RhymeLogitsProcessor
+from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
+from poetry_gen.processors.prior_logits import InfusePriorLogits
+from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
 from poetry_gen.rhymer import Rhymer
 from poetry_gen.utils import naive_count_syllables
 from tqdm import trange
@@ -108,18 +110,24 @@ class Poet:
         """
         prompt_batched = [prompt] * self.num_candidates
         lines = []
+        # TODO: still have to create the topic priors and rhyme priors on the subword level...
+        prior_processor = InfusePriorLogits(
+            prior,
+            entropy_threshold,
+            device=self.model.device
+        )
         for batch_idx in trange(
             0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
         ):
             batch = prompt_batched[batch_idx : batch_idx + self.batch_size]
             encoded = self.tokenizer(batch, return_tensors="pt").to(self.model.device)
 
-            rhyme_stopper = RhymeLineStopper(
+            rhyme_stopper = MaxSyllLineStopper(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
                 rhyme_every=self.rhyme_every,
             )
-            rhyme_constraints = RhymeLogitsProcessor(
+            rhyme_constraints = NoStartPunctLogits(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
                 rhyme_every=self.rhyme_every,
