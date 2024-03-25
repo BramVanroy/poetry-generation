@@ -51,21 +51,28 @@ class Ngrammer:
 class NgramLM:
     n: int
     lines: list[str]
+    include_smaller_ngrams: bool = True
     unk_token: str = "<UNK>"
     eos_token: str = "<EOS>"
+    max_size: int = 100_000
     counts: dict[tuple[str, ...], dict[str, int]] | None = None
     probs: dict[tuple[str, ...], dict[str, float]] | None = None
 
-    # TODO: add topk parameter to limit the number of tokens in the vocabulary
-
     def build_ngram_counter(self):
+        """
+        Build an ngram counter of {ngram: {token: count}} to count how often a token follows an ngram.
+        When include_smaller_ngrams is True, the counter will also include smaller ngrams, e.g. for n=3
+        also unigrams and bigrams will be included.
+        """
         counts = defaultdict(Counter)
-        for line in self.lines:
-            tokens = line.split() + [self.eos_token]
-            for token_idx, token in enumerate(tokens):
-                ngram = tokens[max(0, token_idx - self.n) : token_idx]
-                ngram = [self.unk_token] * (self.n - 1 - len(ngram)) + ngram
-                counts[tuple(ngram)][token] += 1
+        n_gen = range(1, self.n+1) if self.include_smaller_ngrams else [self.n]
+        for n in n_gen:
+            for line in self.lines:
+                tokens = line.split() + [self.eos_token]
+                for token_idx, token in enumerate(tokens):
+                    ngram = tokens[max(0, token_idx - n) : token_idx]
+                    ngram = [self.unk_token] * (n - 1 - len(ngram)) + ngram
+                    counts[tuple(ngram)][token] += 1
 
         self.counts = dict(counts)
 
@@ -78,21 +85,20 @@ class NgramLM:
 
         self.probs = dict(probs)
 
-    def calculate_perplexity(self, text: str):
+    def calculate_perplexity(self, text: str, n: int | None = None):
+        n = n or self.n
         tokens = text.split() + [self.eos_token]
         log_prob = 0
         for token_idx, token in enumerate(tokens):
-            ngram = tokens[max(0, token_idx - self.n) : token_idx]
-            ngram = [self.unk_token] * (self.n - 1 - len(ngram)) + ngram
+            ngram = tokens[max(0, token_idx - n) : token_idx]
+            ngram = [self.unk_token] * (n - 1 - len(ngram)) + ngram
             log_prob += np.log(self.probs[tuple(ngram)].get(token, 1e-100))  # Small number in case the token is unknown
 
         return np.exp(-log_prob / len(tokens))
 
     def to_json(self, fname: str):
-        with Path(fname).open("w", encoding="utf-8") as fhout:
-            json.dump(asdict(self), fhout)
+        Path(fname).write_text(json.dumps(asdict(self)), encoding="utf-8")
 
     @classmethod
     def from_json(cls, fname: str):
-        with Path(fname).open("r", encoding="utf-8") as fhin:
-            return cls(**json.load(fhin))
+        return cls(**json.loads(Path(fname).read_text(encoding="utf-8")))
