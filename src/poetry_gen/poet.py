@@ -110,12 +110,12 @@ class Poet:
         """
         prompt_batched = [prompt] * self.num_candidates
         lines = []
-        # TODO: still have to create the topic priors and rhyme priors on the subword level...
-        prior_processor = InfusePriorLogits(
-            prior,
-            entropy_threshold,
-            device=self.model.device
-        )
+        # # TODO: still have to create the topic priors and rhyme priors on the subword level...
+        # prior_processor = InfusePriorLogits(
+        #     prior,
+        #     entropy_threshold,
+        #     device=self.model.device
+        # )
         for batch_idx in trange(
             0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
         ):

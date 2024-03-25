@@ -4,7 +4,7 @@ from transformers import LogitsProcessor
 
 
 class InfusePriorLogits(LogitsProcessor):
-    def __init__(self, prior: torch.FloatTensor, entropy_threshold: float, device: torch.device|str|int = None):
+    def __init__(self, prior: torch.FloatTensor, entropy_threshold: float, device: torch.device | str | int = None):
         """
         A logitsprocessor that infuses a given prior of the vocabulary into the logits when the entropy is
         below a certain threshold.

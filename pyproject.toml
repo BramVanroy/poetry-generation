@@ -36,6 +36,7 @@ dependencies = [
     "huggingface-hub==0.20.*",
     "pandas==2.*",
     "phyme==0.0.9",
+    "spacy==3.7.*",
     "torch==2.*",
     "tqdm",
     "transformers<5",
