@@ -1,11 +1,10 @@
 from dataclasses import dataclass, field
 from typing import Literal
-from huggingface_hub import hf_hub_download
-
-import spacy
-from spacy import Language
 
 import kenlm
+import spacy
+from huggingface_hub import hf_hub_download
+from spacy import Language
 from spacy.tokens import Doc
 
 
@@ -41,6 +40,7 @@ class NgramModel:
     If the `model_repo` is given, the model_file will be downloaded from the Hugging Face Hub from the given repo and
     cached locally.
     """
+
     model_file: str
     text_property: Literal["token", "pos", "dep", "lemma"] = "token"
     is_pretokenized: bool = False
@@ -71,8 +71,9 @@ class NgramModel:
             elif self.text_property == "lemma":
                 self.nlp = spacy.load(self.spacy_model_name, disable=["parser", "ner"])
             else:
-                raise ValueError(f"'property' must be one of 'token', 'pos', 'dep', or 'lemma'."
-                                 f" {self.text_property} given.")
+                raise ValueError(
+                    f"'property' must be one of 'token', 'pos', 'dep', or 'lemma'." f" {self.text_property} given."
+                )
 
             self.property_attr = f"{self.text_property}_"
 
