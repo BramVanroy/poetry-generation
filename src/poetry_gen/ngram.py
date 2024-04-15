@@ -9,18 +9,24 @@ from spacy.tokens import Doc
 
 
 @dataclass(frozen=True)
-class _DefaultModel:
-    hf_repo: str
+class DefaultModel:
+    model_repo: str
     spacy_model: str
     token: str
     pos: str
     dep: str
     lemma: str
 
+    def get_property_file(self, text_property: Literal["token", "pos", "dep", "lemma"]):
+        try:
+            return getattr(self, text_property)
+        except AttributeError:
+            raise ValueError(f"Text property must be one of 'token', 'pos', 'dep', or 'lemma'. {text_property} given.")
 
-DEFAULT_KENLM_MODELS = {
-    "nl": _DefaultModel(
-        hf_repo="BramVanroy/kenlm_sonar",
+
+DEFAULT_KENLM_MODELS: dict[str, DefaultModel] = {
+    "nl": DefaultModel(
+        model_repo="BramVanroy/kenlm_sonar",
         spacy_model="nl_core_news_sm",
         token="kenlm_sonar_token.arpa.bin",
         pos="kenlm_sonar_pos.arpa.bin",
@@ -114,3 +120,18 @@ class NgramModel:
             return " ".join([getattr(t, self.property_attr) for t in self.nlp(text)])
         else:
             return text
+
+    @classmethod
+    def from_language(cls, language: Literal["nl"], text_property: Literal["token", "pos", "dep", "lemma"] = "token", is_pretokenized: bool = False):
+        try:
+            args = DEFAULT_KENLM_MODELS[language]
+        except KeyError:
+            raise KeyError(f"Language '{language}' not supported for automatic creation. Supported languages: {DEFAULT_KENLM_MODELS.keys()}.")
+
+        return cls(
+            model_file=args.get_property_file(text_property),
+            text_property=text_property,
+            is_pretokenized=is_pretokenized,
+            spacy_model_name=args.spacy_model,
+            model_repo=args.model_repo
+        )
