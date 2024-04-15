@@ -56,6 +56,7 @@ dev = ["flake8", "black", "isort", "pytest", "pytest-lazy-fixture"]
 [project.scripts]
 talk = "poetry_gen.scripts.talk:app"
 preprocess-spacy = "poetry_gen.scripts.preprocess_spacy:app"
+dataset2text = "poetry_gen.scripts.hf_dataset_to_text:app"
 
 # TOOLS
 [tool.setuptools]
