@@ -122,16 +122,23 @@ class NgramModel:
             return text
 
     @classmethod
-    def from_language(cls, language: Literal["nl"], text_property: Literal["token", "pos", "dep", "lemma"] = "token", is_pretokenized: bool = False):
+    def from_language(
+        cls,
+        language: Literal["nl"],
+        text_property: Literal["token", "pos", "dep", "lemma"] = "token",
+        is_pretokenized: bool = False,
+    ):
         try:
             args = DEFAULT_KENLM_MODELS[language]
         except KeyError:
-            raise KeyError(f"Language '{language}' not supported for automatic creation. Supported languages: {DEFAULT_KENLM_MODELS.keys()}.")
+            raise KeyError(
+                f"Language '{language}' not supported for automatic creation. Supported languages: {DEFAULT_KENLM_MODELS.keys()}."
+            )
 
         return cls(
             model_file=args.get_property_file(text_property),
             text_property=text_property,
             is_pretokenized=is_pretokenized,
             spacy_model_name=args.spacy_model,
-            model_repo=args.model_repo
+            model_repo=args.model_repo,
         )
