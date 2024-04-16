@@ -1,7 +1,7 @@
 import string
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Generator
+from typing import Annotated
 
 import spacy
 import typer
@@ -17,17 +17,6 @@ class TextProperty(str, Enum):
     pos = "pos"
     dep = "dep"
     lemma = "lemma"
-
-
-def yield_batches(lines: Generator[str, None, None], batch_size: int) -> Generator[list[str], None, None]:
-    batch = []
-    for line in lines:
-        batch.append(line)
-        if len(batch) == batch_size:
-            yield batch
-            batch = []
-    if batch:
-        yield batch
 
 
 @app.command()
@@ -46,6 +35,7 @@ def preprocess(
     ] = [TextProperty.token],
     spacy_model: Annotated[str, Option(help="Spacy model to use for tokenization")] = "en_core_web_sm",
     num_workers: Annotated[int, Option(help="Number of workers to use for processing")] = 1,
+    batch_size: Annotated[int, Option(help="Batch size for processing input lines")] = 1000,
 ):
     pfin = Path(input_path).resolve()
     text_properties = text_properties if isinstance(text_properties, list) else [text_properties]
@@ -72,15 +62,14 @@ def preprocess(
         for prop in text_properties
     }
 
-    for batch_lines in tqdm(yield_batches(all_lines, 1000), unit="batch"):
-        docs = nlp.pipe(batch_lines, n_process=num_workers)
-        for doc in docs:
-            for sent in doc.sents:
-                for prop in text_properties:
-                    if prop == "token":
-                        fhs[prop].write(" ".join([getattr(t, "text") for t in sent]) + "\n")
-                    else:
-                        fhs[prop].write(" ".join([getattr(t, f"{prop}_") for t in sent]) + "\n")
+    docs = nlp.pipe(all_lines, n_process=num_workers, batch_size=batch_size)
+    for doc in tqdm(docs, unit="docs", desc="Parsing"):
+        for sent in doc.sents:
+            for prop in text_properties:
+                if prop == "token":
+                    fhs[prop].write(" ".join([getattr(t, "text") for t in sent]) + "\n")
+                else:
+                    fhs[prop].write(" ".join([getattr(t, f"{prop}_") for t in sent]) + "\n")
 
     for fh in fhs.values():
         fh.close()
