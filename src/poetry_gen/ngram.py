@@ -24,7 +24,10 @@ class DefaultModel:
             raise ValueError(f"Text property must be one of 'token', 'pos', 'dep', or 'lemma'. {text_property} given.")
 
 
-DEFAULT_KENLM_MODELS: dict[str, DefaultModel] = {
+SupportedLanguageType = Literal["nl"]
+
+
+DEFAULT_KENLM_MODELS: dict[SupportedLanguageType, DefaultModel] = {
     "nl": DefaultModel(
         model_repo="BramVanroy/kenlm_sonar",
         spacy_model="nl_core_news_sm",
@@ -124,7 +127,7 @@ class NgramModel:
     @classmethod
     def from_language(
         cls,
-        language: Literal["nl"],
+        language: SupportedLanguageType,
         text_property: Literal["token", "pos", "dep", "lemma"] = "token",
         is_pretokenized: bool = False,
     ):
