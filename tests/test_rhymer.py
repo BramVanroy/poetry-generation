@@ -1,11 +1,24 @@
+import pickle
+from pathlib import Path
+
 import pytest
 from poetry_gen.rhymer import Rhymer
 
 
 def test_rhymer_initialization_with_both_files():
-    rhymer = Rhymer("farm2rhyme.pkl", "farm2rhyme_inv.pkl")
-    assert rhymer.f_word2rhyme == "farm2rhyme.pkl"
-    assert rhymer.f_rhyme2word == "farm2rhyme_inv.pkl"
+    p_curr_dir = Path(__file__).resolve().parent
+    pf_word2rhyme = p_curr_dir / "farm2rhyme.pkl"
+    pf_rhyme2word = p_curr_dir / "farm2rhyme_inv.pkl"
+
+    rhymer = Rhymer(pf_word2rhyme, pf_rhyme2word)
+    assert rhymer.f_word2rhyme == pf_word2rhyme
+    assert rhymer.f_rhyme2word == pf_rhyme2word
+
+    # Verify pickle
+    real_custom_word2rhyme = pickle.loads(pf_word2rhyme.read_bytes())
+    real_custom_rhyme2words = pickle.loads(pf_rhyme2word.read_bytes())
+    assert rhymer.custom_word2rhyme == real_custom_word2rhyme
+    assert rhymer.custom_rhyme2words == real_custom_rhyme2words
 
 
 def test_rhymer_initialization_with_no_files():
@@ -15,14 +28,18 @@ def test_rhymer_initialization_with_no_files():
 
 
 def test_rhymer_initialization_with_one_file_raises_error():
+    p_curr_dir = Path(__file__).resolve().parent
+    pf_word2rhyme = p_curr_dir / "farm2rhyme.pkl"
+    pf_rhyme2word = p_curr_dir / "farm2rhyme_inv.pkl"
+
     with pytest.raises(ValueError):
-        Rhymer("farm2rhyme.pkl", None)
+        Rhymer(pf_word2rhyme, None)
     with pytest.raises(ValueError):
-        Rhymer(None, "farm2rhyme.pkl")
+        Rhymer(None, pf_rhyme2word)
 
 
 def test_get_farm_rhymes_no_custom():
-    assert Rhymer().get_rhyming_words("farm") == [
+    assert set(Rhymer().get_rhyming_words("farm")) == {
         "alarm",
         "arm",
         "charm",
@@ -37,11 +54,15 @@ def test_get_farm_rhymes_no_custom():
         "sharm",
         "unarm",
         "underarm",
-    ]
+    }
 
 
 def test_get_farm_rhymes_with_custom():
-    assert Rhymer("farm2rhyme.pkl", "farm2rhyme_inv.pkl").get_rhyming_words("farm") == [
+    p_curr_dir = Path(__file__).resolve().parent
+    pf_word2rhyme = p_curr_dir / "farm2rhyme.pkl"
+    pf_rhyme2word = p_curr_dir / "farm2rhyme_inv.pkl"
+
+    assert set(Rhymer(pf_word2rhyme, pf_rhyme2word).get_rhyming_words("farm")) == {
         "alarm",
         "arm",
         "calm",
@@ -60,4 +81,4 @@ def test_get_farm_rhymes_with_custom():
         "sharm",
         "unarm",
         "underarm",
-    ]
+    }

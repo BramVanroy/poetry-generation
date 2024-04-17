@@ -299,7 +299,7 @@ class Poet:
                 break
 
             # Calculate normalized values across all candidates, get their score, and sort them
-            all_opts_line = LineScore.norm_and_score(all_opts_line)
+            all_opts_line = LineScore.norm_score_sort(all_opts_line)
 
             best_line = None
             best_score = None
