@@ -2,6 +2,7 @@ import functools
 import random
 import string
 from dataclasses import dataclass, field
+from os import PathLike
 
 import numpy as np
 import torch
@@ -89,6 +90,7 @@ class Poet:
     rhyme_scheme: str = "AABB"
     num_candidates: int = 5
     batch_size: int = 4
+    nmf_file: str | PathLike | None = None
     all_rhmyme_candidates: bool = False
     device_map: str | dict | None = None
     use_torch_compile: bool = False
@@ -123,7 +125,9 @@ class Poet:
 
     @torch.inference_mode()
     @auto_batch_size_reduction
-    def _generate_line_candidates(self, prompt: str, only_return_generation: bool = True, **gen_kwargs) -> list[str]:
+    def _generate_line_candidates(
+        self, prompt: str, topic: str | None = None, only_return_generation: bool = True, **gen_kwargs
+    ) -> list[str]:
         """
         Generate a line from a prompt.
 
@@ -134,12 +138,24 @@ class Poet:
         """
         prompt_batched = [prompt] * self.num_candidates
         lines = []
-        # # TODO: still have to create the topic priors and rhyme priors on the subword level...
-        # prior_processor = InfusePriorLogits(
-        #     prior,
-        #     entropy_threshold,
-        #     device=self.model.device
-        # )
+
+        prior_processor = None
+        if topic:
+            if not self.nmf_file:
+                raise ValueError("If a topic is provided, an NMF file must be provided in initialization as well.")
+            else:
+                prior_processor = InfusePriorLogits.from_nmf(
+                    self.nmf_file,
+                    tokenizer_or_name=self.tokenizer,
+                    topic=topic,
+                    # TODO: entropy_threshold=xxx,
+                    device=self.model.device,
+                    verbose=self.verbose,
+                )
+
+                if self.verbose:
+                    print(f"Infusing topic '{topic}' into the generation process...")
+
         for batch_idx in trange(
             0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
         ):
@@ -157,10 +173,13 @@ class Poet:
                 rhyme_every=self.rhyme_every,
             )
 
+            processor_list = LogitsProcessorList(
+                [prior_processor, rhyme_constraints] if prior_processor is not None else [rhyme_constraints]
+            )
             generated = self.model.generate(
                 **encoded,
                 stopping_criteria=StoppingCriteriaList([rhyme_stopper]),
-                logits_processor=LogitsProcessorList([rhyme_constraints]),
+                logits_processor=processor_list,
                 pad_token_id=self.tokenizer.eos_token_id,
                 **gen_kwargs,
             )
@@ -229,6 +248,7 @@ class Poet:
     def generate_poem(
         self,
         prompt: str,
+        topic: str | None = None,
         avoid_same_rhyme_repetition: bool = True,
         **gen_kwargs,
     ) -> Poem:
@@ -260,7 +280,9 @@ class Poet:
             if prompt_perfect_size and letter_idx == 0:
                 lines = [prompt]
             else:
-                lines = self._generate_line_candidates(prompt, only_return_generation=letter_idx != 0, **gen_kwargs)
+                lines = self._generate_line_candidates(
+                    prompt, topic=topic, only_return_generation=letter_idx != 0, **gen_kwargs
+                )
 
             lines = [lstrip for line in lines if (lstrip := line.strip())]
             lines = [self._line_postprocessing(line) for line in lines]
@@ -453,7 +475,7 @@ class Poet:
         curr_line_idx = len(curr_best_poem)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
         last_word = line.split()[-1].strip(string.punctuation)
-        rhyming_words = self.rhymer.get_rhyming_words(last_word)
+        rhyming_words = set(self.rhymer.get_rhyming_words(last_word))
 
         if curr_rhyme_letter in self.scheme2words:
             return len(rhyming_words)
@@ -480,18 +502,16 @@ if __name__ == "__main__":
     poems = []
     for _ in range(1):
         rhymer = Rhymer(
-            # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_en.pickle",
-            # r"C:\Users\u0099027\python\poetry-generation\data\rhymeDictionary_inv_en.pickle"
             f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
             f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
         )
         poet = Poet(
-            model_name="gpt2",
+            model_name="gpt2-medium",
             device_map="auto",
-            model_init_kwargs={"load_in_8bit": True},
             rhymer=rhymer,
+            nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle",
             rhyme_every=10,
-            rhyme_scheme="AABBCCDD",
+            rhyme_scheme="AABB",
             num_candidates=1024,
             use_torch_compile=False,
             verbose=True,
@@ -499,6 +519,7 @@ if __name__ == "__main__":
         )
         poem = poet.generate_poem(
             "The winds blow",
+            topic="fruit",
             do_sample=True,
             top_k=15,
             temperature=1.0,
