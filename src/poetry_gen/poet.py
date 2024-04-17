@@ -59,6 +59,30 @@ def auto_batch_size_reduction(method):
 
 @dataclass
 class Poet:
+    """
+    `Poet` class that can generate poems based on a given prompt. It generates lines based on a given model and
+    tokenizer, and scores them based on the rhyme scheme, syllable count, and perplexity. It can generate multiple
+    candidates for each line and select the best one based on the scores. It can also try to avoid repeating the same
+    rhyme word for a letter.
+
+    :param model_name: the model name to use
+    :param rhymer: the rhymer object to use, which contains word-level information about rhymes
+    :param rhyme_every: the number of syllables after which a rhyme should occur
+    :param rhyme_scheme: the rhyme scheme to use, in the form of letters, e.g. "AABB"
+    :param num_candidates: the number of candidates to generate for each line. Higher values take more time but
+    increase the chance of finding a good line.
+    :param batch_size: the initial batch size to use for generation and perplexity calculations. This will automatically
+    be reduced (divided by two) if 'auto_reduce_batch_size is enabled and an OutOfMemoryError is raised in CUDA.
+    :param all_rhmyme_candidates: whether to consider all the rhyme candidates that the Rhymer suggests for a given
+    word, or only pick a random selection. Picking a random candidate is faster but will likely lead to worse results.
+    :param device_map: the device (map) to use for the model. If 'auto', it will automatically use all available GPUs.
+    :param use_torch_compile: whether to use torch.compile to compile the model. This can speed up the model but is not
+    supported on all platforms and models.
+    :param auto_reduce_batch_size: whether to automatically reduce the batch size if an OutOfMemoryError is raised in
+    CUDA. If False, it will immediately raise the error.
+    :param verbose: whether to print progress information
+    """
+
     model_name: str
     rhymer: Rhymer
     rhyme_every: int = 7
@@ -151,6 +175,7 @@ class Poet:
     def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> list[str]:
         """
         Add rhyme candidates to the line.
+
         :param line: the line to add rhyme candidates to
         :param rhyme_word_candidates: the rhyme word candidates
         :return: the line with rhyme candidates
