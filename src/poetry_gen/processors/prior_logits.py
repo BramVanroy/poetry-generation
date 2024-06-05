@@ -12,7 +12,6 @@ class InfusePriorLogits(LogitsProcessor):
         prior: torch.Tensor,
         tokenizer_or_name: str | PreTrainedTokenizer,
         entropy_threshold: float = 2.7,
-        device: torch.device | str | int = None,
         verbose: bool = False,
     ):
         """
@@ -20,15 +19,19 @@ class InfusePriorLogits(LogitsProcessor):
         below a certain threshold.
 
         TODO: entropy_threshold is a hyperparameter that should be tuned for a given model
+
+        :param prior: A tensor of shape (vocab_size,) containing the prior probabilities for each token in the vocabulary.
+        :param tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
+        :param entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
+        threshold, the prior will be infused.
+        :param verbose: If True, print a message when the prior is infused.
         """
-        device = device if device is not None else torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.prior = prior.to(device)
         self.tokenizer = (
             AutoTokenizer.from_pretrained(tokenizer_or_name)
             if isinstance(tokenizer_or_name, str)
             else tokenizer_or_name
         )
-        self.prior_log = self.prior.log()
+        self.prior_log = prior.log()
 
         self.entropy_threshold = entropy_threshold
         self.verbose = verbose
@@ -36,7 +39,6 @@ class InfusePriorLogits(LogitsProcessor):
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         self.prior_log = self.prior_log.to(input_ids.device)
 
-        decoded = self.tokenizer.decode(input_ids[0])
         probs = F.softmax(scores, dim=-1)
         log_probs = torch.log(probs + 1e-20)  # Adding a small value to prevent log(0)
         # Calculate entropy
@@ -58,11 +60,25 @@ class InfusePriorLogits(LogitsProcessor):
         tokenizer_or_name: str | PreTrainedTokenizer,
         topic: str,
         entropy_threshold: float = 2.7,
-        device: torch.device | str | int = None,
         verbose: bool = False,
     ):
         """
-        Create a prior from a NMF model.
+        Build an InfusePriorLogits processor from a Non-negative Matrix Factorization (NMF) file. This file must
+        contain the NMF matrix and the vocabulary used to build it.
+
+        The topic is a word from the vocabulary for which the prior is to be infused. The prior will automatically
+        be extracted from the NMF, i.e. the column for which the given topic has the highest occurrence. The topic
+        must be in the vocabulary. For compatibility with the subword tokenization, the vocabulary will be tokenized
+        with the tokenizer and the prior will be infused for each first subword of the vocabulary. In case of overlap
+        between subwords, the last prior will be used.
+
+        :param nmf_file: The path to the NMF file. Must be a pickle file that contains `nmf` (list of lists) and
+        `vocab` (list of words) keys.
+        :param tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
+        :param topic: The word from the vocabulary for which the prior is to be infused.
+        :param entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
+        threshold, the prior will be infused.
+        :param verbose: If True, print a message when the prior is infused.
         """
         with open(nmf_file, "rb") as fhin:
             nmf_data = pickle.load(fhin)
@@ -72,6 +88,12 @@ class InfusePriorLogits(LogitsProcessor):
             nmf = torch.tensor(nmf_data["nmf"])
         except KeyError:
             raise KeyError("The NMF file does not contain the expected keys 'vocab' and 'nmf'.")
+
+        if len(vocab) != nmf.size(0):
+            raise ValueError(
+                "The vocabulary and the NMF matrix do not have the same number of rows. The first dimension of the"
+                " NMF matrix is expected to be the same as the length of the vocabulary."
+            )
 
         try:
             word_idx = vocab.index(topic)
@@ -112,6 +134,5 @@ class InfusePriorLogits(LogitsProcessor):
             subword_prior,
             tokenizer_or_name=tokenizer,
             entropy_threshold=entropy_threshold,
-            device=device,
             verbose=verbose,
         )

@@ -149,8 +149,7 @@ class Poet:
                     tokenizer_or_name=self.tokenizer,
                     topic=topic,
                     # TODO: entropy_threshold=xxx,
-                    device=self.model.device,
-                    verbose=self.verbose,
+                    verbose=False,
                 )
 
                 if self.verbose:
@@ -506,7 +505,7 @@ if __name__ == "__main__":
             f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
         )
         poet = Poet(
-            model_name="gpt2-medium",
+            model_name="gpt2",
             device_map="auto",
             rhymer=rhymer,
             nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle",
@@ -522,9 +521,9 @@ if __name__ == "__main__":
             topic="fruit",
             do_sample=True,
             top_k=15,
-            temperature=1.0,
-            repetition_penalty=1.1,
-            no_repeat_ngram_size=2,
+            temperature=0.4,
+            repetition_penalty=3.0,
+            no_repeat_ngram_size=1,
         )
         poems.append(poem)
 
