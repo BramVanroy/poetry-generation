@@ -86,7 +86,7 @@ class Poet:
 
     model_name: str
     rhymer: Rhymer
-    rhyme_every: int = 7
+    rhyme_every: int | list[int] = 7
     rhyme_scheme: str = "AABB"
     num_candidates: int = 5
     batch_size: int = 4
@@ -101,6 +101,7 @@ class Poet:
     model: PreTrainedModel = field(init=False)
     tokenizer: PreTrainedTokenizer = field(init=False)
     scheme2words: dict[str, list[str]] = field(init=False)
+    rhyme_every_current: int = field(init=False)
 
     def __post_init__(self):
         self.model = AutoModelForCausalLM.from_pretrained(
@@ -122,6 +123,15 @@ class Poet:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
         self._initial_batch_size = self.batch_size
+
+        self.rhyme_every = self.rhyme_every if isinstance(self.rhyme_every, list) else [self.rhyme_every] * len(self.rhyme_scheme)
+        self.rhyme_every_current = self.rhyme_every[0]
+        if len(self.rhyme_every) != len(self.rhyme_scheme):
+            raise ValueError(
+                f"'rhyme_every' must be an int or a list with a length equal to the length of 'rhyme_scheme' "
+                f"({len(self.rhyme_scheme)})."
+            )
+
 
     @torch.inference_mode()
     @auto_batch_size_reduction
@@ -164,12 +174,12 @@ class Poet:
             rhyme_stopper = MaxSyllLineStopper(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
-                rhyme_every=self.rhyme_every,
+                rhyme_every=self.rhyme_every_current,
             )
             rhyme_constraints = NoStartPunctLogits(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
-                rhyme_every=self.rhyme_every,
+                rhyme_every=self.rhyme_every_current,
             )
 
             processor_list = LogitsProcessorList(
@@ -207,7 +217,7 @@ class Poet:
             line = line_no_cand + f" {selected_cand}"
             num_syllables = naive_count_syllables(line)[1]
 
-            while num_syllables > self.rhyme_every and line_no_cand:
+            while num_syllables > self.rhyme_every_current and line_no_cand:
                 line_no_cand = " ".join(line_no_cand.split()[:-1])
                 line = line_no_cand + f" {selected_cand}"
                 num_syllables = naive_count_syllables(line)[1]
@@ -226,12 +236,12 @@ class Poet:
         :return: whether the prompt has the perfect size or not
         """
         num_syllables = naive_count_syllables(prompt)[1]
-        if num_syllables > self.rhyme_every:
+        if num_syllables > self.rhyme_every_current:
             raise ValueError(
-                f"Prompt is longer ({num_syllables}) than 'rhyme_every' ({self.rhyme_every}), which is not allowed."
-                f" 'prompt' input must be equal to or shorter than 'rhyme_every'."
+                f"Prompt is longer ({num_syllables}) than current 'rhyme_every' ({self.rhyme_every_current}), which is"
+                f" not allowed. 'prompt' input must be equal to or shorter than 'rhyme_every'."
             )
-        return num_syllables == self.rhyme_every
+        return num_syllables == self.rhyme_every_current
 
     @staticmethod
     def _line_postprocessing(line: str) -> str:
@@ -273,6 +283,7 @@ class Poet:
         curr_best_poem = []
         success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
+            self.rhyme_every_current = self.rhyme_every[letter_idx]
             must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
             rhyme_word_candidates = self.scheme2words[rhyme_letter] if must_rhyme else None
 
@@ -494,7 +505,7 @@ class Poet:
         :return: the syllable score
         """
         num_syllables = naive_count_syllables(line)[1]
-        return max(0.0, 1.0 - abs(self.rhyme_every - (num_syllables % self.rhyme_every) / 10))
+        return max(0.0, 1.0 - abs(self.rhyme_every_current - (num_syllables % self.rhyme_every_current) / 10))
 
 
 if __name__ == "__main__":
@@ -509,8 +520,8 @@ if __name__ == "__main__":
             device_map="auto",
             rhymer=rhymer,
             nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle",
-            rhyme_every=10,
-            rhyme_scheme="AABB",
+            rhyme_every=[5, 7, 5],
+            rhyme_scheme="ABC",
             num_candidates=1024,
             use_torch_compile=False,
             verbose=True,
