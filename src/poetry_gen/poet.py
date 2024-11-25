@@ -13,7 +13,7 @@ from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
 from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
 from poetry_gen.rhymer import Rhymer
-from poetry_gen.utils import naive_count_syllables
+from poetry_gen.utils import naive_count_syllables, PromptLengthClassification
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -132,11 +132,10 @@ class Poet:
                 f"({len(self.rhyme_scheme)})."
             )
 
-
     @torch.inference_mode()
     @auto_batch_size_reduction
     def _generate_line_candidates(
-        self, prompt: str, topic: str | None = None, only_return_generation: bool = True, **gen_kwargs
+        self, prompt: str, topic: str | None = None, only_return_generation: bool = True, syll_len: int | None = None, **gen_kwargs
     ) -> list[str]:
         """
         Generate a line from a prompt.
@@ -146,6 +145,7 @@ class Poet:
         :param gen_kwargs: keyword argyments to pass to the generate call
         :return: the generated line
         """
+        rhyme_every = syll_len or self.rhyme_every_current
         prompt_batched = [prompt] * self.num_candidates
         lines = []
 
@@ -174,12 +174,11 @@ class Poet:
             rhyme_stopper = MaxSyllLineStopper(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
-                rhyme_every=self.rhyme_every_current,
+                rhyme_every=rhyme_every,
             )
             rhyme_constraints = NoStartPunctLogits(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
-                rhyme_every=self.rhyme_every_current,
             )
 
             processor_list = LogitsProcessorList(
@@ -226,7 +225,7 @@ class Poet:
 
         return lines
 
-    def _verify_init_prompt(self, prompt: str) -> bool:
+    def _verify_init_prompt(self, prompt: str) -> int:
         """
         Verify the initial prompt by making sure it is not longer than 'rhyme_every'. It returns whether the prompt
         has the perfect size or not (same number of syllables as 'rhyme_every'). This can then be used to determine
@@ -241,7 +240,8 @@ class Poet:
                 f"Prompt is longer ({num_syllables}) than current 'rhyme_every' ({self.rhyme_every_current}), which is"
                 f" not allowed. 'prompt' input must be equal to or shorter than 'rhyme_every'."
             )
-        return num_syllables == self.rhyme_every_current
+        else:
+            return self.rhyme_every_current - num_syllables
 
     @staticmethod
     def _line_postprocessing(line: str) -> str:
@@ -277,21 +277,31 @@ class Poet:
         """
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
 
-        prompt_perfect_size = self._verify_init_prompt(prompt)
+        fill_up_prompt_len = self._verify_init_prompt(prompt)
 
         all_opts_poem = []
         curr_best_poem = []
         success = True
         for letter_idx, rhyme_letter in enumerate(self.rhyme_scheme):
             self.rhyme_every_current = self.rhyme_every[letter_idx]
+            # If this is the second time a rhyming letter of the schema occurs, we already have rhyming candidates
             must_rhyme = rhyme_letter in self.scheme2words and self.scheme2words[rhyme_letter]
             rhyme_word_candidates = self.scheme2words[rhyme_letter] if must_rhyme else None
 
-            if prompt_perfect_size and letter_idx == 0:
-                lines = [prompt]
+            if letter_idx == 0:
+                # The prompt is not complete yet
+                if fill_up_prompt_len > 0:
+                    # The initial prompt is not complete yet - still generate `fill_up_prompt_len` syllables
+                    lines = self._generate_line_candidates(
+                        prompt, topic=topic, only_return_generation=False, syll_len=fill_up_prompt_len,
+                        **gen_kwargs
+                    )
+                else:
+                    lines = [prompt]
             else:
                 lines = self._generate_line_candidates(
-                    prompt, topic=topic, only_return_generation=letter_idx != 0, **gen_kwargs
+                    prompt, topic=topic, only_return_generation=True,
+                    **gen_kwargs
                 )
 
             lines = [lstrip for line in lines if (lstrip := line.strip())]
@@ -529,7 +539,7 @@ if __name__ == "__main__":
         )
         poem = poet.generate_poem(
             "The winds blow",
-            topic="fruit",
+            topic="season",
             do_sample=True,
             top_k=15,
             temperature=0.4,

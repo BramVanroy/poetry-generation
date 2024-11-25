@@ -1,3 +1,11 @@
+from enum import Enum
+
+
+class PromptLengthClassification(Enum, str):
+    Incomplete = "incomplete"
+    Complete = "complete"
+
+
 def naive_count_syllables(text: str) -> tuple[int, int]:
     """
     Estimates the minimum and maximum number of syllables in a word.

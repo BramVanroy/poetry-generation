@@ -9,8 +9,7 @@ class NoStartPunctLogits(LogitsProcessor):
         self,
         tokenizer: PreTrainedTokenizer,
         prompt_length: int,
-        rhyme_every: int = 7,
-        verbose: bool = False,
+        prefix_space="Ġ",  # GPT2-like tokenizers use this prefix for subword tokens
         *args,
         **kwargs,
     ):
@@ -22,9 +21,7 @@ class NoStartPunctLogits(LogitsProcessor):
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer
         self.prompt_length = prompt_length
-        self.rhyme_every = rhyme_every
-        self.verbose = verbose
-        self.prefix_space = "Ġ"  # GPT2-like tokenizers use this prefix for subword tokens
+        self.prefix_space = prefix_space
 
         try:
             # Only works for GPT2-like tokenizers
