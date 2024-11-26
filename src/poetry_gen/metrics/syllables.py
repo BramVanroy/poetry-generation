@@ -1,0 +1,25 @@
+from poetry_gen.metrics.base import Metric, Score
+from poetry_gen.utils import naive_count_syllables
+
+
+class SyllableCountMetric(Metric):
+    name = "Syllable Count"
+    return_key = "syllable_count"
+    higher_is_better = True
+
+    num_syllables: int
+
+    def score(self, line: str, curr_best_poem: list[str]) -> Score:
+        num_sylls = naive_count_syllables(line)[1]
+        # Score between 0. and 1.
+        # TODO: verify
+        score = 1 - abs(num_sylls - self.num_syllables) / self.num_syllables
+
+        return Score(
+            name=self.return_key,
+            value=score,
+            higher_is_better=self.higher_is_better,
+        )
+
+    def batch_score(self, lines: list[str], curr_best_poem: list[str]) -> list[Score]:
+        return [self.score(line, curr_best_poem) for line in lines]

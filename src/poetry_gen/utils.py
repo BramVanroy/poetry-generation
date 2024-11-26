@@ -1,4 +1,8 @@
+import functools
+import gc
 from enum import StrEnum
+
+import torch
 
 
 class PromptLengthClassification(StrEnum):
@@ -55,3 +59,37 @@ def naive_count_syllables(text: str) -> tuple[int, int]:
             max_syll += 1
 
     return min_syll, max_syll
+
+
+def auto_batch_size_reduction(method):
+    """
+    Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
+    batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
+    batch size and will instead immediately raise the OutOfMemoryError.
+    """
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        if self.auto_reduce_batch_size:
+            while True:
+                try:
+                    return method(self, *args, **kwargs)
+                except torch.cuda.OutOfMemoryError as exc:
+                    if self.batch_size == 1:
+                        raise ValueError(
+                            "OutOfMemoryError triggered but batch_size is already 1 so cannot go lower."
+                        ) from exc
+
+                    self.batch_size = max(self.batch_size // 2, 1)
+                    if self.verbose:
+                        print(
+                            f"Caught torch.cuda.OutOfMemoryError, dividing batch size by two ({self.batch_size})"
+                            f" and retrying..."
+                        )
+                    # Clear the current CUDA memory to prevent accumulation of unused memory.
+                    torch.cuda.empty_cache()
+                    gc.collect()
+        else:
+            return method(self, *args, **kwargs)
+
+    return wrapper

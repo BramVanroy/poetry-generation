@@ -1,12 +1,9 @@
-import functools
 import random
 import string
 from dataclasses import dataclass, field
 from os import PathLike
 
-import numpy as np
 import torch
-import torch.nn.functional as F
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -23,40 +20,7 @@ from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
 from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
 from poetry_gen.rhymer import Rhymer
-from poetry_gen.utils import naive_count_syllables
-
-
-def auto_batch_size_reduction(method):
-    """
-    Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
-    batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
-    batch size and will instead immediately raise the OutOfMemoryError.
-    """
-
-    @functools.wraps(method)
-    def wrapper(self: "Poet", *args, **kwargs):
-        if self.auto_reduce_batch_size:
-            while True:
-                try:
-                    return method(self, *args, **kwargs)
-                except torch.cuda.OutOfMemoryError as exc:
-                    if self.batch_size == 1:
-                        raise ValueError(
-                            "OutOfMemoryError triggered but batch_size is already 1 so cannot go lower."
-                        ) from exc
-
-                    self.batch_size = max(self.batch_size // 2, 1)
-                    if self.verbose:
-                        print(
-                            f"Caught torch.cuda.OutOfMemoryError, dividing batch size by two ({self.batch_size})"
-                            f" and retrying..."
-                        )
-                    # Clear the current CUDA memory to prevent accumulation of unused memory.
-                    torch.cuda.empty_cache()
-        else:
-            return method(self, *args, **kwargs)
-
-    return wrapper
+from poetry_gen.utils import auto_batch_size_reduction, naive_count_syllables
 
 
 @dataclass
@@ -449,77 +413,6 @@ class Poet:
             print("Done scoring lines!")
 
         return scores
-
-    @torch.inference_mode()
-    @auto_batch_size_reduction
-    def calculate_perplexity(
-        self,
-        lines: list[str],
-        **model_kwargs,
-    ) -> list[float | None]:
-        """
-        Calculate the perplexity of a line based on the model.
-
-        :param lines: batch of lines to calculate the perplexity of
-        :param model_kwargs: additional model kwargs to pass to the model call
-        :return: the perplexity or None if it is NaN
-        """
-        ppls = []
-        for batch_idx in trange(
-            0, len(lines), self.batch_size, disable=not self.verbose, desc="Calculating perplexities", leave=False
-        ):
-            batch = lines[batch_idx : batch_idx + self.batch_size]
-            encoded = self.tokenizer(batch, return_tensors="pt", padding=True).to(self.model.device)
-            target_ids = encoded.input_ids.clone()
-            outputs = self.model(**encoded, labels=target_ids, **model_kwargs)
-            batch_logits = outputs.logits.detach()
-            batch_labels = encoded.input_ids
-
-            for logits, labels in zip(batch_logits, batch_labels):
-                # Shift so that tokens < n predict n
-                shift_logits = logits[:-1, :].contiguous()
-                shift_labels = labels[1:].contiguous()
-
-                loss = F.cross_entropy(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-                ppl = torch.exp(loss).item()
-                ppls.append(None if np.isnan(ppl) else ppl)
-
-        return ppls
-
-    def calculate_rhyme_score(self, line: str, curr_best_poem: list[str]) -> float | None:
-        """
-        Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
-        rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
-        the score will be the number of rhyming words that can be found for it.
-
-        :param line: the line to calculate the rhyme score of
-        :param curr_best_poem: the best lines of the poem so far
-        :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
-        """
-        curr_line_idx = len(curr_best_poem)
-        curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
-        last_word = line.split()[-1].strip(string.punctuation)
-        rhyming_words = set(self.rhymer.get_rhyming_words(last_word))
-
-        if curr_rhyme_letter in self.scheme2words:
-            return len(rhyming_words)
-        else:
-            if last_word in self.scheme2words[curr_rhyme_letter]:
-                return 1.0
-            else:
-                return 0.0
-
-    def calculate_syllable_score(self, line: str) -> float:
-        """
-        Calculate the syllable score of a line based on 'rhyme_every'. If the line has an exact multiple of
-        'rhyme_every', it gets full scores. If not, it gets a score based on how close it is to the next multiple. For
-        each distance from an exact match, we deduct 0.1. Lowest score is 0.
-
-        :param line: the line to calculate the syllable score of
-        :return: the syllable score
-        """
-        num_syllables = naive_count_syllables(line)[1]
-        return max(0.0, 1.0 - abs(self.rhyme_every_current - (num_syllables % self.rhyme_every_current) / 10))
 
 
 if __name__ == "__main__":
