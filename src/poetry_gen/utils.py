@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class PromptLengthClassification(Enum, str):
+class PromptLengthClassification(StrEnum):
     Incomplete = "incomplete"
     Complete = "complete"
 

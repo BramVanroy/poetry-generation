@@ -1,4 +1,7 @@
 import pytest
+
+pytest.importorskip("kenlm")
+
 from poetry_gen.ngram import DefaultModel
 
 

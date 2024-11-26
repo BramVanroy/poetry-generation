@@ -1,6 +1,7 @@
 import torch
-from poetry_gen.utils import naive_count_syllables
 from transformers import PreTrainedTokenizer, StoppingCriteria
+
+from poetry_gen.utils import naive_count_syllables
 
 
 class MaxSyllLineStopper(StoppingCriteria):

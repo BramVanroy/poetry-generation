@@ -1,14 +1,11 @@
-# Format source code automatically
-style:
-	black src/poetry_gen tests
-	isort src/poetry_gen tests
-
-# Control quality
 quality:
-	black --check --diff src/poetry_gen tests
-	isort --check-only src/poetry_gen tests
-	flake8 src/poetry_gen tests
+	ruff check src/poetry_gen scripts/
+	ruff format --check src/poetry_gen scripts/
 
+style:
+	ruff check src/poetry_gen scripts/ --fix
+	ruff format src/poetry_gen scripts/
+	
 # Run tests
 test:
 	pytest

@@ -71,9 +71,7 @@ class Rhymer:
                 " 'substitution', 'assonance', 'consonant'."
             )
 
-        rhyming = list(
-            sorted(set([re.sub(r"\(\d+\)$", "", word) for rhyme_words in rhyming.values() for word in rhyme_words]))
-        )
+        rhyming = sorted({re.sub(r"\(\d+\)$", "", word) for rhyme_words in rhyming.values() for word in rhyme_words})
 
         return rhyming
 
@@ -99,6 +97,6 @@ class Rhymer:
             pass
 
         rhyming_words = [word.strip(string.punctuation) for word in rhyming_words]
-        rhyming_words = list(sorted(set(rhyming_words)))
+        rhyming_words = sorted(set(rhyming_words))
 
         return rhyming_words

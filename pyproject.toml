@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools >= 40.6.0", "wheel"]
+requires = ["setuptools >= 64", "setuptools_scm>=8", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "poetry_gen"
-# Do not forget to change in __init__.py too!
-version = "0.0.1"
+dynamic = ["version"]
+
 authors = [
     {name = "Bram Vanroy", email = "bramvanroy@hotmail.com"},
 ]
@@ -28,19 +28,20 @@ classifiers = [
     "License :: OSI Approved :: Apache Software License"
 ]
 
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "accelerate==0.26.*",
-    "bitsandbytes==0.42.*",
-    "datasets==2.16.*",
-    "huggingface-hub==0.20.*",
-    "pandas==2.*",
+    "accelerate>=0.26",
+    "bitsandbytes>=0.42",
+    "datasets>=2.16,<3",
+    "hf_transfer",
+    "kenlm==0.2.0",
+    "pandas>=2,<3",
     "phyme==0.0.9",
-    "spacy==3.7.*",
-    "torch==2.*",
+    "spacy>=3.7,<4",
+    "torch>=2,<3",
     "tqdm",
-    "transformers<5",
-    "typer[all]<1",
+    "transformers>=4,<5",
+    "typer<1",
     "typer-cli",
     "wheel",
 ]
@@ -51,12 +52,7 @@ documentation = "https://github.com/BramVanroy/poetry-generation"
 repository = "https://github.com/BramVanroy/poetry-generation.git"
 
 [project.optional-dependencies]
-dev = ["flake8", "black", "isort", "pytest", "pytest-lazy-fixture"]
-
-[project.scripts]
-talk = "poetry_gen.scripts.talk:app"
-preprocess-spacy = "poetry_gen.scripts.preprocess_spacy:app"
-dataset2text = "poetry_gen.scripts.hf_dataset_to_text:app"
+dev = ["ruff", "pytest", "pytest-lazy-fixture"]
 
 # TOOLS
 [tool.setuptools]
@@ -66,23 +62,40 @@ license-files = ['LICEN[CS]E*']
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.black]
-line-length = 119
-target-version = ["py310", "py311"]
+[tool.setuptools_scm]
+version_file = "src/poetry_gen/version.py"
 
-[tool.isort]
-profile = "black"
-ensure_newline_before_comments = true
-line_length = 119
-default_section = "FIRSTPARTY"
-known_first_party = "poetry_gen"
-lines_after_imports = 2
+[tool.ruff]
+line-length = 119
+
+[tool.ruff.lint]
+# Never enforce `E501` (line length violations).
+ignore = ["C901", "E501", "E741", "F402", "F823" ]
+select = ["C", "E", "F", "I", "W"]
+
+# Ignore import violations in all `__init__.py` files.
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["E402", "F401", "F403", "F811"]
+
+[tool.ruff.lint.isort]
+lines-after-imports = 2
+known-first-party = ["mw_prediction"]
+
+[tool.ruff.format]
+# Like Black, use double quotes for strings.
+quote-style = "double"
+
+# Like Black, indent with spaces, rather than tabs.
+indent-style = "space"
+
+# Like Black, respect magic trailing commas.
+skip-magic-trailing-comma = false
+
+# Like Black, automatically detect the appropriate line ending.
+line-ending = "auto"
 
 [tool.pytest.ini_options]
 filterwarnings = [
     "ignore::DeprecationWarning:tensorflow.*:",
 ]
 testpaths = ["tests"]
-
-# flake8 is in setup.cfg as it does not support toml:
-# https://github.com/PyCQA/flake8/issues/234

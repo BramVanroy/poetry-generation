@@ -7,13 +7,6 @@ from os import PathLike
 import numpy as np
 import torch
 import torch.nn.functional as F
-from poetry_gen.linescore import LineScore
-from poetry_gen.poem import Poem
-from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
-from poetry_gen.processors.prior_logits import InfusePriorLogits
-from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
-from poetry_gen.rhymer import Rhymer
-from poetry_gen.utils import naive_count_syllables, PromptLengthClassification
 from tqdm import trange
 from transformers import (
     AutoModelForCausalLM,
@@ -23,6 +16,14 @@ from transformers import (
     PreTrainedTokenizer,
     StoppingCriteriaList,
 )
+
+from poetry_gen.linescore import LineScore
+from poetry_gen.poem import Poem
+from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
+from poetry_gen.processors.prior_logits import InfusePriorLogits
+from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
+from poetry_gen.rhymer import Rhymer
+from poetry_gen.utils import naive_count_syllables
 
 
 def auto_batch_size_reduction(method):
@@ -124,7 +125,9 @@ class Poet:
         self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
         self._initial_batch_size = self.batch_size
 
-        self.rhyme_every = self.rhyme_every if isinstance(self.rhyme_every, list) else [self.rhyme_every] * len(self.rhyme_scheme)
+        self.rhyme_every = (
+            self.rhyme_every if isinstance(self.rhyme_every, list) else [self.rhyme_every] * len(self.rhyme_scheme)
+        )
         self.rhyme_every_current = self.rhyme_every[0]
         if len(self.rhyme_every) != len(self.rhyme_scheme):
             raise ValueError(
@@ -135,7 +138,12 @@ class Poet:
     @torch.inference_mode()
     @auto_batch_size_reduction
     def _generate_line_candidates(
-        self, prompt: str, topic: str | None = None, only_return_generation: bool = True, syll_len: int | None = None, **gen_kwargs
+        self,
+        prompt: str,
+        topic: str | None = None,
+        only_return_generation: bool = True,
+        syll_len: int | None = None,
+        **gen_kwargs,
     ) -> list[str]:
         """
         Generate a line from a prompt.
@@ -293,16 +301,12 @@ class Poet:
                 if fill_up_prompt_len > 0:
                     # The initial prompt is not complete yet - still generate `fill_up_prompt_len` syllables
                     lines = self._generate_line_candidates(
-                        prompt, topic=topic, only_return_generation=False, syll_len=fill_up_prompt_len,
-                        **gen_kwargs
+                        prompt, topic=topic, only_return_generation=False, syll_len=fill_up_prompt_len, **gen_kwargs
                     )
                 else:
                     lines = [prompt]
             else:
-                lines = self._generate_line_candidates(
-                    prompt, topic=topic, only_return_generation=True,
-                    **gen_kwargs
-                )
+                lines = self._generate_line_candidates(prompt, topic=topic, only_return_generation=True, **gen_kwargs)
 
             lines = [lstrip for line in lines if (lstrip := line.strip())]
             lines = [self._line_postprocessing(line) for line in lines]
@@ -332,7 +336,7 @@ class Poet:
                         all_opts_line.append((line, score))
             else:
                 # Faster (we do not need the constant .append, and do not need the for loop for printing the progress)
-                all_opts_line = [(line, score) for line, score in zip(lines, scores)]
+                all_opts_line = list(zip(lines, scores))
 
             if not all_opts_line:
                 if self.verbose:
