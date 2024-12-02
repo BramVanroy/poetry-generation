@@ -1,7 +1,10 @@
+from dataclasses import dataclass
+
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.utils import naive_count_syllables
 
 
+@dataclass
 class SyllableCountMetric(Metric):
     name = "Syllable Count"
     return_key = "syllable_count"

@@ -41,6 +41,7 @@ dependencies = [
     "torch>=2,<3",
     "tqdm",
     "transformers>=4,<5",
+    "sentence-transformers>=3,<4",
     "typer<1",
     "typer-cli",
     "wheel",

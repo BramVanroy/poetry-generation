@@ -1,9 +1,11 @@
 import string
+from dataclasses import dataclass
 
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.rhymer import Rhymer
 
 
+@dataclass
 class RhymeMetric(Metric):
     name = "Rhyme"
     return_key = "rhyme"
