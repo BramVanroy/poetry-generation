@@ -1,4 +1,4 @@
-from dataclasses import field, dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, auto
 
 import torch
@@ -20,6 +20,7 @@ class LineSemSimMetric(Metric):
     name = "Line Semantic Similarity"
     return_key = "line_semsim"
     higher_is_better = True
+    requires_past_lines = True
 
     model: SentenceTransformer
     encode_kwargs: dict = field(default_factory=dict)
@@ -38,21 +39,21 @@ class LineSemSimMetric(Metric):
     def _encode(self, texts: list[str]):
         return self.model.encode(texts, **self.encode_kwargs)
 
-    def _encode_target(self, curr_best_poem: list[str]):
+    def _encode_target(self, past_lines: list[str]):
         if self.target == TargetSetSim.LAST_LINE:
-            return self._encode([curr_best_poem[-1]])[0]
+            return self._encode([past_lines[-1]])[0]
         elif self.target == TargetSetSim.MEAN:
-            return self._encode(curr_best_poem).mean(dim=0)
+            return self._encode(past_lines).mean(dim=0)
         elif self.target == TargetSetSim.FULL:
-            return self._encode([self.join_char.join(curr_best_poem)])[0]
+            return self._encode([self.join_char.join(past_lines)])[0]
         else:
             raise ValueError(f"Invalid target: {self.target}. Valid targets: {list(TargetSetSim)}")
 
-    def score(self, line: str, curr_best_poem: list[str]) -> Score:
-        return self.batch_score([line], curr_best_poem)[0]
+    def score(self, line: str, past_lines: list[str]) -> Score:
+        return self.batch_score([line], past_lines)[0]
 
-    def batch_score(self, lines: list[str], curr_best_poem: list[str]) -> list[Score]:
-        target_embedding = self._encode_target(curr_best_poem)
+    def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
+        target_embedding = self._encode_target(past_lines)
         sims = []
         for batch_idx in trange(
             0,

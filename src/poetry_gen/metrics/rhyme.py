@@ -10,21 +10,22 @@ class RhymeMetric(Metric):
     name = "Rhyme"
     return_key = "rhyme"
     higher_is_better = True
+    requires_past_lines = True
 
     rhymer: Rhymer
     rhyme_scheme: str
 
-    def score(self, line: str, curr_best_poem: list[str]) -> Score:
+    def score(self, line: str, past_lines: list[str]) -> Score:
         """
         Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
         rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
         the score will be the number of rhyming words that can be found for it.
 
         :param line: the line to calculate the rhyme score of
-        :param curr_best_poem: the best lines of the poem so far
+        :param past_lines: the best lines of the poem so far
         :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
         """
-        curr_line_idx = len(curr_best_poem)
+        curr_line_idx = len(past_lines)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
 
         # If it is the first time a rhyme occurs, we can't calculate the score
@@ -34,7 +35,7 @@ class RhymeMetric(Metric):
         if is_first_rhyme:
             score = None
         else:
-            prev_rhyme_word = curr_best_poem[first_rhyme_idx].split()[-1].strip(string.punctuation)
+            prev_rhyme_word = past_lines[first_rhyme_idx].split()[-1].strip(string.punctuation)
             valid_rhyme_opts = set(self.rhymer.get_rhyming_words(prev_rhyme_word))
             last_word = line.split()[-1].strip(string.punctuation)
 
@@ -49,5 +50,5 @@ class RhymeMetric(Metric):
             higher_is_better=self.higher_is_better,
         )
 
-    def batch_score(self, lines: list[str], curr_best_poem: list[str]) -> list[Score]:
-        return [self.score(line, curr_best_poem) for line in lines]
+    def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
+        return [self.score(line, past_lines) for line in lines]

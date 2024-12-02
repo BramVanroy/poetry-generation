@@ -14,7 +14,7 @@ from transformers import (
     StoppingCriteriaList,
 )
 
-from poetry_gen.linescore import LineScore
+from poetry_gen.metrics.combine_metrics import MetricCombinator
 from poetry_gen.poem import Poem
 from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
@@ -51,6 +51,7 @@ class Poet:
 
     model_name: str
     rhymer: Rhymer
+    combined_metrics: MetricCombinator
     rhyme_every: int | list[int] = 7
     rhyme_scheme: str = "AABB"
     num_candidates: int = 5
@@ -69,6 +70,11 @@ class Poet:
     rhyme_every_current: int = field(init=False)
 
     def __post_init__(self):
+        if getattr(self.combined_metrics, "score_aggregator", None) is None:
+            raise ValueError(
+                "The 'combined_metrics' object must have a 'score_aggregator' attribute when working with Poet."
+            )
+
         self.model = AutoModelForCausalLM.from_pretrained(
             self.model_name, device_map=self.device_map, **self.model_init_kwargs
         )
@@ -289,7 +295,7 @@ class Poet:
                 if self.verbose:
                     print("Done adding rhyme candidates!")
 
-            scores = self.score_lines(lines, curr_best_poem)
+            scores = self.combined_metrics.batch_score(lines, curr_best_poem)
             if self.verbose:
                 all_opts_line = []
                 for sample_idx, (line, score) in enumerate(zip(lines, scores), 1):
@@ -309,7 +315,6 @@ class Poet:
                 break
 
             # Calculate normalized values across all candidates, get their score, and sort them
-            all_opts_line = LineScore.norm_score_sort(all_opts_line)
 
             best_line = None
             best_score = None
@@ -373,46 +378,6 @@ class Poet:
         # Reset batch size
         self.batch_size = self._initial_batch_size
         return final_poem
-
-    def score_lines(
-        self,
-        lines: list[str],
-        curr_best_poem: list[str],
-    ) -> list[LineScore | None]:
-        """
-        Score a batch of lines based on perplexity of the poem so far and the individual line, rhyme, and
-        syllable count.
-
-        :param lines: the lines to score
-        :param curr_best_poem: the best lines of the poem so far
-        :return: the scores
-        """
-        if self.verbose:
-            print("Scoring lines...")
-        poem_texts = ["".join(curr_best_poem) + line for line in lines]
-
-        line_ppls = self.calculate_perplexity(lines)
-        poem_ppls = self.calculate_perplexity(poem_texts)
-
-        rhyme_scores = [self.calculate_rhyme_score(line, curr_best_poem) for line in lines]
-        syllable_scores = [self.calculate_syllable_score(line) for line in lines]
-
-        scores = [
-            (
-                None
-                if any(score is None for score in (rhyme_score, syllable_score, poem_ppl, line_ppl))
-                else LineScore(
-                    rhyme_score=rhyme_score, syllable_score=syllable_score, ppl_poem=poem_ppl, ppl_line=line_ppl
-                )
-            )
-            for rhyme_score, syllable_score, poem_ppl, line_ppl in zip(
-                rhyme_scores, syllable_scores, poem_ppls, line_ppls
-            )
-        ]
-        if self.verbose:
-            print("Done scoring lines!")
-
-        return scores
 
 
 if __name__ == "__main__":

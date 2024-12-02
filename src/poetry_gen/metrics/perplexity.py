@@ -1,4 +1,4 @@
-from dataclasses import field, dataclass
+from dataclasses import dataclass, field
 
 import torch
 import torch.nn.functional as F
@@ -11,9 +11,12 @@ from poetry_gen.utils import auto_batch_size_reduction
 
 @dataclass
 class LinePPLMetric(Metric):
+    """Calculate the perplexity of a line of text using a given language model."""
+
     name = "Line Perplexity"
     return_key = "line_ppl"
     higher_is_better = False
+    requires_past_lines = False
 
     model: PreTrainedModel
     tokenizer: PreTrainedTokenizer
@@ -53,7 +56,9 @@ class LinePPLMetric(Metric):
                 shift_mask = mask[1:].contiguous()
 
                 # No reduction so that we can reduce (mean) manually after masking out the padding tokens
-                loss = F.cross_entropy(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1), reduction="none")
+                loss = F.cross_entropy(
+                    shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1), reduction="none"
+                )
                 masked_loss = loss * shift_mask.view(-1)
                 seq_loss = masked_loss.sum() / shift_mask.sum()
                 ppl = torch.exp(seq_loss)
@@ -64,6 +69,9 @@ class LinePPLMetric(Metric):
 
 @dataclass
 class PoemPPLMetric(LinePPLMetric):
+    """Calculate the perplexity of a poem using a given language model. Identical to LinePPLMetric except for the name
+    and return key."""
+
     name = "Poem Perplexity"
     return_key = "poem_ppl"
 
