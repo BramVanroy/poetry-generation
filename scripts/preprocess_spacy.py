@@ -9,9 +9,6 @@ from tqdm import tqdm
 from typer import Argument, Option
 
 
-app = typer.Typer()
-
-
 class TextProperty(str, Enum):
     token = "token"
     pos = "pos"
@@ -19,8 +16,7 @@ class TextProperty(str, Enum):
     lemma = "lemma"
 
 
-@app.command()
-def preprocess(
+def main(
     input_path: Annotated[
         str, Argument(help="Path of the dataset. If the path is a directory, all files in it will be processed.")
     ],
@@ -73,3 +69,7 @@ def preprocess(
 
     for fh in fhs.values():
         fh.close()
+
+
+if __name__ == "__main__":
+    typer.run(main)

@@ -13,7 +13,7 @@ class MaxSyllLineStopper(StoppingCriteria):
         self,
         tokenizer: PreTrainedTokenizer,
         prompt_length: int,
-        rhyme_every: int = 7,
+        line_len_goal: int = 7,
         *args,
         **kwargs,
     ):
@@ -22,7 +22,7 @@ class MaxSyllLineStopper(StoppingCriteria):
 
         :param tokenizer: pretrained tokenizer
         :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
-        :param rhyme_every: number of syllables after which to stop
+        :param line_len_goal: number of syllables after which to stop
         :param args: args to pass to the superclass
         :param kwargs: kwargs to pass to the superclass
         """
@@ -30,7 +30,7 @@ class MaxSyllLineStopper(StoppingCriteria):
 
         self.tokenizer = tokenizer
         self.prompt_length = prompt_length
-        self.rhyme_every = rhyme_every
+        self.rhyme_every = line_len_goal
 
     def __call__(self, input_ids: torch.LongTensor, *args, **kwargs):
         text = self.tokenizer.decode(input_ids[0][self.prompt_length :]).strip()

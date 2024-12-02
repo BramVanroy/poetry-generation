@@ -7,11 +7,7 @@ from tqdm import tqdm
 from typer import Argument, Option
 
 
-app = typer.Typer()
-
-
-@app.command()
-def dataset2text(
+def main(
     dataset_name: Annotated[str, Argument(help="Name of the dataset in the HF hub")],
     output_path: Annotated[str, Argument(help="Output txt file path to save the dataset to")],
     text_column: Annotated[str, Option(help="Text column to extract text from")] = "text",
@@ -28,3 +24,7 @@ def dataset2text(
             for sample in tqdm(split_ds):
                 text = sample[text_column].strip()
                 fhout.write(f"{text}\n")
+
+
+if __name__ == "__main__":
+    typer.run(main)

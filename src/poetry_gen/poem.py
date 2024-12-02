@@ -7,7 +7,7 @@ from poetry_gen.linescore import LineScore
 class Poem:
     poem: str
     rhyme_scheme: str
-    rhyme_every: int
+    rhyme_after_n_syll: list[int]
     success: bool
     best_lines: list[str]
     candidates: list[list[tuple[str, LineScore]]]

@@ -14,11 +14,7 @@ else:
     FLASH_ATTN_AVAILABLE = False
 
 
-app = typer.Typer()
-
-
-@app.command()
-def talk(
+def main(
     model_name: Annotated[
         str,
         Argument(help="the model name to use from HuggingFace's model hub (e.g. 'BramVanroy/GEITje-7B-ultra')"),
@@ -68,4 +64,4 @@ def talk(
 
 
 if __name__ == "__main__":
-    typer.run(talk)
+    typer.run(main)
