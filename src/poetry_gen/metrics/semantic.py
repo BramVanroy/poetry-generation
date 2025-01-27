@@ -1,3 +1,4 @@
+import warnings
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 
@@ -7,6 +8,9 @@ from tqdm import trange
 
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.utils import auto_batch_size_reduction
+
+
+warnings.filterwarnings("ignore", category=UserWarning)
 
 
 class TargetSetSim(StrEnum):
@@ -32,7 +36,10 @@ class LineSemSimMetric(Metric):
 
     def __post_init__(self):
         if isinstance(self.target, str):
-            self.target = TargetSetSim[self.target]
+            try:
+                self.target = TargetSetSim[self.target.upper()]
+            except KeyError as exc:
+                raise ValueError(f"Invalid target: {self.target}. Valid targets: {list(TargetSetSim)}") from exc
 
     @auto_batch_size_reduction
     @torch.inference_mode()
@@ -50,9 +57,13 @@ class LineSemSimMetric(Metric):
             raise ValueError(f"Invalid target: {self.target}. Valid targets: {list(TargetSetSim)}")
 
     def score(self, line: str, past_lines: list[str]) -> Score:
+        if not past_lines:
+            return None
         return self.batch_score([line], past_lines)[0]
 
     def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
+        if not past_lines:
+            return None
         target_embedding = self._encode_target(past_lines)
         sims = []
         for batch_idx in trange(

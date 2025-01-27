@@ -10,8 +10,6 @@
 
 # Ideas
 
-To improve the quality of the generated poetry, you can consider implementing the following creative constraints and evaluation methods:
-
 ## Constraints and Priors
 
 - Coherence

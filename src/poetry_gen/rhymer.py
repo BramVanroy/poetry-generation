@@ -82,6 +82,7 @@ class Rhymer:
             "perfect", "family", "partner", "additive", "subtractive", "substitution", "assonance", "consonant"
         ] = "perfect",
         phyme_num_syllables: int | None = None,
+        include_input_word: bool = True,
     ) -> list[str]:
         rhyming_words = []
         if self.custom_word2rhyme and word in self.custom_word2rhyme:
@@ -97,6 +98,8 @@ class Rhymer:
             pass
 
         rhyming_words = [word.strip(string.punctuation) for word in rhyming_words]
+        if include_input_word:
+            rhyming_words.append(word)
         rhyming_words = sorted(set(rhyming_words))
 
         return rhyming_words

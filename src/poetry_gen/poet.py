@@ -1,4 +1,4 @@
-import random
+import re
 from dataclasses import dataclass, field
 from os import PathLike
 
@@ -48,15 +48,16 @@ class Poet:
     :param verbose: whether to print progress information
     """
 
-    model_name: str
+    model_or_model_name: str | PreTrainedModel
     rhymer: Rhymer
     combined_metrics: MetricCombinator
+    tokenizer: PreTrainedTokenizer = None
     line_lengths: int | list[int] = 7
     rhyme_scheme: str = "AABB"
     num_candidates: int = 5
     batch_size: int = 4
     nmf_file: str | PathLike | None = None
-    all_rhmyme_candidates: bool = False
+    max_rhmyme_candidates: int = 1
     device_map: str | dict | None = None
     use_torch_compile: bool = False
     auto_reduce_batch_size: bool = True
@@ -64,8 +65,8 @@ class Poet:
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
     model: PreTrainedModel = field(init=False)
-    tokenizer: PreTrainedTokenizer = field(init=False)
-    scheme2words: dict[str, list[str]] = field(init=False)
+    scheme2words: dict[str, set[str]] = field(init=False)
+    chosen_rhyme_words: dict[str, set[str]] = field(init=False)
     curr_line_len_goal: int = field(init=False)
 
     def __post_init__(self):
@@ -74,9 +75,15 @@ class Poet:
                 "The 'combined_metrics' object must have a 'score_aggregator' attribute when working with Poet."
             )
 
-        self.model = AutoModelForCausalLM.from_pretrained(
-            self.model_name, device_map=self.device_map, **self.model_init_kwargs
-        )
+        if isinstance(self.model_or_model_name, str):
+            self.model = AutoModelForCausalLM.from_pretrained(
+                self.model_name, device_map=self.device_map, **self.model_init_kwargs
+            )
+        elif isinstance(self.model_or_model_name, PreTrainedModel):
+            self.model = self.model_or_model_name
+        else:
+            raise ValueError("'model_or_model_name' must be a string or a PreTrainedModel instance.")
+
         self.model.eval()
         if self.use_torch_compile:
             try:
@@ -87,11 +94,14 @@ class Poet:
                 if self.verbose:
                     print("torch.compile not supported. Skipping...")
                 pass
-
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name, **self.tokenizer_init_kwargs)
+        if self.tokenizer is None:
+            self.tokenizer = AutoTokenizer.from_pretrained(
+                self.model.config._name_or_path, **self.tokenizer_init_kwargs
+            )
         if not self.tokenizer.pad_token_id:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        self.scheme2words = {letter: [] for letter in self.rhyme_scheme}
+        self.scheme2words = {letter: set() for letter in self.rhyme_scheme}
+        self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
         self._initial_batch_size = self.batch_size
 
         self.line_lengths = (
@@ -139,9 +149,6 @@ class Poet:
                     verbose=False,
                 )
 
-                if self.verbose:
-                    print(f"Infusing topic '{topic}' into the generation process...")
-
         for batch_idx in trange(
             0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
         ):
@@ -176,9 +183,31 @@ class Poet:
                 generated_tokens = generated
             lines += self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
 
+        lines = list({line.strip() for line in lines})
         return lines
 
-    def _add_rhyme_candidates(self, line: str, rhyme_word_candidates: list[str]) -> list[str]:
+    def _sort_rhyme_words_by_fertility(self, rhyme_words: list[str] | set[str]) -> list[str]:
+        """
+        Sort the rhyme words by fertility, which is the number of subword tokens needed to encode the word. The fewer
+        subword tokens needed, the more frequent the word is assumed to be.
+
+        :param rhyme_words: the rhyme words to sort
+        :return: the sorted rhyme words
+        """
+        rhyme_words = list(set(rhyme_words))
+        tokenized = self.tokenizer(rhyme_words)
+        # one word with five characters encoded as five subword tokens: 5 / 5 = 1 = bad
+        # one word with five characters encoded as one subword token: 1 / 5 = 0.2 = good
+        # one word with ten characters encoded as one subword token: 1 / 10 = 0.1 = better
+        # smaller is better, although this will bias towards longer words
+        word_fertility = [
+            (word, len(token_ids) / len(word)) for word, token_ids in zip(rhyme_words, tokenized["input_ids"])
+        ]
+        word_fertility = sorted(word_fertility, key=lambda x: x[1])
+
+        return [word for word, _ in word_fertility]
+
+    def _add_rhyme_candidates_to_line(self, line: str, rhyme_word_candidates: list[str]) -> list[str]:
         """
         Add rhyme candidates to the line.
 
@@ -186,10 +215,13 @@ class Poet:
         :param rhyme_word_candidates: the rhyme word candidates
         :return: the line with rhyme candidates
         """
+        if self.verbose:
+            print(f"Adding rhyme candidates to line '{line}'...")
         line_no_cand = line
         lines = []
-        if not self.all_rhmyme_candidates:
-            rhyme_word_candidates = [random.choice(rhyme_word_candidates)]
+        rhyme_word_candidates = self._sort_rhyme_words_by_fertility(rhyme_word_candidates)
+        max_rhmyme_candidates = min(self.max_rhmyme_candidates, len(rhyme_word_candidates))
+        rhyme_word_candidates = rhyme_word_candidates[:max_rhmyme_candidates]
 
         for selected_cand in rhyme_word_candidates:
             line = line_no_cand + f" {selected_cand}"
@@ -202,6 +234,8 @@ class Poet:
 
             lines.append(line)
 
+        if self.verbose:
+            print(f"Finished adding rhyme candidates to line '{line}'!")
         return lines
 
     def _verify_init_prompt(self, prompt: str) -> int:
@@ -222,11 +256,48 @@ class Poet:
         else:
             return self.curr_line_len_goal - num_syllables
 
+    def choose_best_line(self, line_candidates: list[str], line_idx: str, past_lines: list[str] | None) -> str:
+        if self.verbose:
+            print(f"Choosing best line for line {line_idx}...")
+        rhyme_letter = self.rhyme_scheme[line_idx]
+        rhyme_words = self.scheme2words[rhyme_letter]
+
+        # Prefer to use words that have not been used yet -- though if this would lead to an empty list, we can re-use words
+        filtered_rhyme_words = [word for word in rhyme_words if word not in self.chosen_rhyme_words[rhyme_letter]]
+
+        if filtered_rhyme_words:
+            line_candidates = [
+                rhyming_line
+                for line in line_candidates
+                for rhyming_line in self._add_rhyme_candidates_to_line(line, filtered_rhyme_words)
+            ]
+        elif rhyme_words:
+            line_candidates = [
+                rhyming_line
+                for line in line_candidates
+                for rhyming_line in self._add_rhyme_candidates_to_line(line, rhyme_words)
+            ]
+
+        scores = self.combined_metrics.batch_score(line_candidates, past_lines=past_lines)
+
+        cand_scores = zip(line_candidates, scores)
+        cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=True)
+        best_line = cand_scores[0][0]
+
+        if not self.scheme2words[rhyme_letter]:
+            rhyme_words = self.rhymer.get_rhyming_words(best_line.split()[-1].strip().lower())
+            self.scheme2words[rhyme_letter] = set(rhyme_words)
+
+        self.chosen_rhyme_words[rhyme_letter].add(best_line.split()[-1].strip().lower())
+
+        if self.verbose:
+            print(f"Finished choosing best line for line {line_idx}: '{best_line}'!")
+        return best_line
+
     def generate_poem(
         self,
         prompt: str,
         topic: str | None = None,
-        avoid_same_rhyme_repetition: bool = True,
         **gen_kwargs,
     ) -> Poem:
         """
@@ -240,66 +311,36 @@ class Poet:
         :param prompt: initial text that serves as a prompt
         :param avoid_same_rhyme_repetition: whether to try to avoid repeating the same rhyme word for a letter
         :param gen_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
-        'max_new_tokens=50' by default.
+        'max_new_tokens=50' by default for each line.
         :return: the poem
         """
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
 
-        # fill_up_prompt_len = self._verify_init_prompt(prompt)
-
-        """
-        final_poem = Poem(
-            prompt,
-            rhyme_scheme=self.rhyme_scheme,
-            rhyme_after_n_syll=self.line_lengths,
-            success=success,
-            best_lines=curr_best_poem,
-            candidates=all_opts_poem,
+        # Complete the first line
+        if self.verbose:
+            print("Completing the first line...")
+        fill_up_prompt_len = self._verify_init_prompt(prompt)
+        first_line_cands = self._generate_line_candidates(
+            prompt, topic=topic, syll_len=fill_up_prompt_len, only_return_generation=False, **gen_kwargs
         )
-        """
+        first_line = self.choose_best_line(first_line_cands, 0, None)
+        if self.verbose:
+            print("Finished completing the first line!")
 
-        # Reset batch size
-        self.batch_size = self._initial_batch_size
-        # return final_poem
+        best_lines = [first_line]
 
+        for line_idx in range(1, len(self.rhyme_scheme)):
+            if self.verbose:
+                print(f"Generating line {line_idx}...")
+            self.curr_line_len_goal = self.line_lengths[line_idx]
+            past_lines = best_lines[:line_idx]
+            poem_so_far = re.sub(r"\s+", " ", " ".join(best_lines))
+            line_cands = self._generate_line_candidates(poem_so_far, topic=topic, **gen_kwargs)
+            best_line = self.choose_best_line(line_cands, line_idx, past_lines)
+            best_lines.append(best_line)
+            if self.verbose:
+                print(f"Finished generating line {line_idx}!")
 
-if __name__ == "__main__":
-    poems = []
-    for _ in range(1):
-        rhymer = Rhymer(
-            f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
-            f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
-        )
-        poet = Poet(
-            model_name="gpt2",
-            device_map="auto",
-            rhymer=rhymer,
-            nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle",
-            line_lengths=[5, 7, 5],
-            rhyme_scheme="ABC",
-            num_candidates=1024,
-            use_torch_compile=False,
-            verbose=True,
-            batch_size=16,
-        )
-        poem = poet.generate_poem(
-            "The winds blow",
-            topic="season",
-            do_sample=True,
-            top_k=15,
-            temperature=0.4,
-            repetition_penalty=3.0,
-            no_repeat_ngram_size=1,
-        )
-        poems.append(poem)
-
-    for poem in poems:
-        print("Final poem:\n===========\n", "\n".join(poem.best_lines))
-
-        """ # BUG: first given line is not considered for the rhyming scheme
-        I like to eat these apples.
-        Now, I'm not sure if it's
-        just my apple eating habits,
-        or if it's just that I'm
-        eating them all the time.
-        """
+        best_lines = [re.sub(r"\s+", " ", line) for line in best_lines]
+        poem_so_far = "\n".join(best_lines)
+        return poem_so_far

@@ -1,12 +1,22 @@
-# poetry-generation
+# Poetry Generation
+
+WIP.
 
 ## Installation
 
 1. git clone this repo
 2. pip install -e .[dev]
 
-## Commands
+## Usage
 
-After installation, the `talk` command will be installed for quickly having a "conversation" with a given LLM.
+For help:
 
-Use `talk --help` for usage information.
+```shell
+python scripts/run_poet.py --help
+```
+
+Example:
+
+```shell
+python scripts/run_poet.py "Amidst the world aflame" chaos -l 9-7-11-9-7 -r A-B-C-A-B
+```

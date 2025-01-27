@@ -112,9 +112,9 @@ class InfusePriorLogits(LogitsProcessor):
         )
         tokenizer_vocab_len = len(tokenizer)
 
-        if tokenizer_vocab_len > 130_000:
+        if tokenizer_vocab_len > 1_000_000:
             raise ValueError(
-                "The tokenizer has a vocabulary size of more than 130,000 tokens. This likely means it is a tokenizer"
+                "The tokenizer has a vocabulary size of more than 1,000,000 tokens. This likely means it is a tokenizer"
                 " with an undefined vocabulary size, so the vocab length must be derived from the model config."
                 " This is currently not implemented."
             )

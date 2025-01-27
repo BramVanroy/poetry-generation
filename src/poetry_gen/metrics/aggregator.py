@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
-from statistics import geometric_mean, harmonic_mean, mean
+from statistics import geometric_mean, mean
 from typing import Literal
 
 from poetry_gen.metrics.base import Score
@@ -76,6 +76,13 @@ class MeanAggregator(SimpleAggregator):
             raise ValueError(f"mean_type must be one of 'arithmetic', 'geometric', 'harmonic', got {self.mean_type}")
 
     def __call__(self, scores: list[Score], **kwargs):
+        """Calculate the mean of the scores, can be arithmetic, geometric or harmonic. If higher_is_better
+        for a given score is False, and consider_higher_better is True, the score is multiplied by -1 to ensure
+        the mean is calculated correctly. The output of this aggregator will therefore always be higher=better.
+
+        :param scores: list of Score objects
+        :return: the mean of the scores
+        """
         scores = self.process_none(scores)
         if self.consider_higher_better:
             abs_scores = []
@@ -83,6 +90,11 @@ class MeanAggregator(SimpleAggregator):
                 if score.higher_is_better:
                     abs_scores.append(score.value)
                 else:
+                    # Turn value negative so that the mean is calculated correctly
+                    # by considering the lower value as better
+                    # E.g., in the original score 1 would be better than 100
+                    # so here we turn that into -1 vs -100 so that the mean
+                    # always ends up with higher=better
                     abs_scores.append(-score.value)
         else:
             abs_scores = scores
@@ -92,4 +104,7 @@ class MeanAggregator(SimpleAggregator):
         elif self.mean_type == "geometric":
             return geometric_mean(abs_scores)
         elif self.mean_type == "harmonic":
-            return harmonic_mean(abs_scores)
+            if any(score == 0 for score in abs_scores):
+                raise ValueError("One of the scores is zero. Harmonic mean is undefined for values containing zero.")
+
+            return len(abs_scores) / sum([1 / score for score in abs_scores])

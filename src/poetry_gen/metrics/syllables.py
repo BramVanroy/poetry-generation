@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
 from poetry_gen.metrics.base import Metric, Score
-from poetry_gen.utils import naive_count_syllables
 
 
 @dataclass
@@ -14,16 +13,17 @@ class SyllableCountMetric(Metric):
     num_syllables: int
 
     def score(self, line: str, past_lines: list[str]) -> Score:
-        num_sylls = naive_count_syllables(line)[1]
-        # Score between 0. and 1.
-        # TODO: verify
-        score = 1 - abs(num_sylls - self.num_syllables) / self.num_syllables
+        raise NotImplementedError
+        # num_sylls = naive_count_syllables(line)[1]
+        # # Score between 0. and 1.
+        # # TODO: verify
+        # score = 1 - abs(num_sylls - self.num_syllables) / self.num_syllables
 
-        return Score(
-            name=self.return_key,
-            value=score,
-            higher_is_better=self.higher_is_better,
-        )
+        # return Score(
+        #     name=self.return_key,
+        #     value=score,
+        #     higher_is_better=self.higher_is_better,
+        # )
 
     def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
         return [self.score(line, past_lines) for line in lines]

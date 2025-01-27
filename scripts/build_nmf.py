@@ -16,6 +16,10 @@ from transformers.pipelines.base import KeyDataset
 from typer import Argument, Option
 
 
+# L1 norm werkt beter
+# https://scikit-learn.org/stable/auto_examples/applications/plot_topics_extraction_with_nmf_lda.html
+
+
 def main(
     dataset_name_or_file: Annotated[
         str,
@@ -30,6 +34,7 @@ def main(
     vocab_size: Annotated[int, Option(help="Max. vocabulary size to retain.")] = 10_000,
     num_topics: Annotated[int, Option(help="Number of topics for the NMF model")] = 128,
     preprocess_num_proc: Annotated[int, Option(help="Number of processes to use for preprocessing.")] = 4,
+    # TODO: add save option
 ):
     pfin = Path(dataset_name_or_file)
 

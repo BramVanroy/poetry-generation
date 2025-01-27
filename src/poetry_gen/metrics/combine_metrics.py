@@ -39,7 +39,10 @@ class MetricCombinator:
 
         for metric in self.metrics:
             if metric.requires_past_lines:
-                metric_scores = metric.batch_score(texts, past_lines)
+                if past_lines:
+                    metric_scores = metric.batch_score(texts, past_lines)
+                else:
+                    continue
             else:
                 metric_scores = metric.batch_score(texts)
 

@@ -25,6 +25,8 @@ class RhymeMetric(Metric):
         :param past_lines: the best lines of the poem so far
         :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
         """
+        if not past_lines:
+            return None
         curr_line_idx = len(past_lines)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
 
@@ -51,4 +53,6 @@ class RhymeMetric(Metric):
         )
 
     def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
+        if not past_lines:
+            return None
         return [self.score(line, past_lines) for line in lines]
