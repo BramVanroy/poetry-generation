@@ -40,7 +40,7 @@ class InfusePriorLogits(LogitsProcessor):
         self.prior_log = self.prior_log.to(input_ids.device)
 
         probs = F.softmax(scores, dim=-1)
-        log_probs = torch.log(probs + 1e-20)  # Adding a small value to prevent log(0)
+        log_probs = torch.log(probs + 1e-24)  # Adding a small value to prevent log(0)
         # Calculate entropy
         entropy = -(probs * log_probs).sum(dim=-1, keepdim=True)
         # Adjust scores by adding the prior log
@@ -59,6 +59,7 @@ class InfusePriorLogits(LogitsProcessor):
         nmf_file: str | PathLike,
         tokenizer_or_name: str | PreTrainedTokenizer,
         topic: str,
+        vocab_size: int | None = None,
         entropy_threshold: float = 2.7,
         verbose: bool = False,
     ):
@@ -110,7 +111,20 @@ class InfusePriorLogits(LogitsProcessor):
             if isinstance(tokenizer_or_name, str)
             else tokenizer_or_name
         )
-        tokenizer_vocab_len = len(tokenizer)
+
+        if vocab_size is not None:
+            tokenizer_vocab_len = vocab_size
+        elif hasattr(tokenizer, "vocab_size"):
+            # If the tokenizer has a vocab size, we can use it
+            tokenizer_vocab_len = tokenizer.vocab_size
+        elif hasattr(tokenizer, "config") and hasattr(tokenizer.config, "vocab_size"):
+            # If the tokenizer has a config with a vocab size, we can use it
+            tokenizer_vocab_len = tokenizer.config.vocab_size
+        else:
+            tokenizer_vocab_len = len(tokenizer)
+
+        if verbose:
+            print(f"Tokenizer vocab length: {tokenizer_vocab_len}")
 
         if tokenizer_vocab_len > 1_000_000:
             raise ValueError(

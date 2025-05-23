@@ -12,6 +12,7 @@ from poetry_gen.metrics import (
     MetricCombinator,
     PoemPPLMetric,
     RhymeMetric,
+    SyllableCountMetric,
 )
 from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
@@ -22,31 +23,49 @@ def main(
         str,
         Argument(help="the prompt to kick-start the poem. Must be shorter than the first line length."),
     ],
-    topic: Annotated[
-        str,
-        Argument(help="the single-word topic of the poem to use for topic infusion with NMF."),
-    ],
     line_lengths: Annotated[
         str,
         Option(
-            "-l", "--line-lengths",
+            "-l",
+            "--line-lengths",
             help="the expected line lengths in the poem in num. syllables. Must be a string of integers with a dash inbetween e.g. 5-7-5.",
         ),
     ],
     rhyme_scheme: Annotated[
         str,
-        Option(            
-            "-r", "--rhyme-scheme",
+        Option(
+            "-r",
+            "--rhyme-scheme",
             help="the rhyme scheme of the poem. Must be a string of letter with a dash inbetween e.g. A-B-A.",
         ),
     ],
+    topic: Annotated[
+        str,
+        Option(help="the single-word topic of the poem to use for topic infusion with NMF."),
+    ] = None,
     model_name: Annotated[
         str,
         Option(
-            "-m", "--model-name",
+            "-m",
+            "--model-name",
             help="the generative model to use for generation",
         ),
     ] = "gpt2",
+    num_candidates: Annotated[
+        int,
+        Option(
+            "-n",
+            "--num-candidates",
+            help="the number of candidates to use for generation.",
+        ),
+    ] = 128,
+    language: Annotated[
+        str,
+        Option(
+            "--language",
+            help="the language of the poem. Needs to be provided for syllable counting with 'pyphen'.",
+        ),
+    ] = "en_US",
 ):
     line_lengths = [int(length) for length in line_lengths.split("-")]
     rhyme_scheme = rhyme_scheme.split("-")
@@ -63,6 +82,17 @@ def main(
         tokenizer.pad_token = tokenizer.eos_token
 
     sentence_trf = SentenceTransformer("all-MiniLM-L6-v2", model_kwargs={"torch_dtype": "bfloat16"})
+
+    # Define metric weights
+    metric_weights = {
+        "line_perplexity": 0.2,
+        "poem_perplexity": 0.1,
+        "rhyme": 0.4,  # Higher weight for rhyming
+        "last_line_semantic_similarity": 0.15,
+        "first_line_semantic_similarity": 0.15,
+        "syllable_count": 0.3,  # Higher weight for syllable count
+    }
+
     metrics = MetricCombinator(
         metrics=[
             LinePPLMetric(
@@ -79,36 +109,39 @@ def main(
             ),
             LineSemSimMetric(
                 model=sentence_trf,
-                target="last_line",
-                batch_size=4,
+                target="full",
+                batch_size=8,
                 auto_reduce_batch_size=True,
                 verbose=False,
+                custom_name="full_semantic_similarity",
             ),
             LineSemSimMetric(
                 model=sentence_trf,
-                target="FULL",
-                batch_size=4,
+                target="last_line",
+                batch_size=8,
                 auto_reduce_batch_size=True,
                 verbose=False,
+                custom_name="last_line_semantic_similarity",
             ),
+            SyllableCountMetric(language=language, line_lengths=line_lengths),
         ],
-        score_aggregator=MeanAggregator(mean_type="harmonic"),
+        score_aggregator=MeanAggregator(weights=metric_weights),
     )
+
     poet = Poet(
-        combined_metrics=metrics,
         model_or_model_name=model,
         tokenizer=tokenizer,
-        device_map="auto",
         rhymer=rhymer,
-        nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle",
+        combined_metrics=metrics,
         line_lengths=line_lengths,
         rhyme_scheme=rhyme_scheme,
-        num_candidates=128,
-        use_torch_compile=False,
+        num_candidates=num_candidates,
         verbose=True,
-        batch_size=16,
-        max_rhmyme_candidates=4,
+        nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle" if topic else None,
     )
+
+    print(f"Poem for prompt: '{prompt}' and topic: '{topic}'")
+
     poem = poet.generate_poem(
         prompt=prompt,
         topic=topic,
@@ -116,7 +149,7 @@ def main(
         top_k=25,
         temperature=0.6,
         repetition_penalty=3.0,
-        no_repeat_ngram_size=1,
+        no_repeat_ngram_size=2,
     )
     print("\n")
     print("Final poem:")

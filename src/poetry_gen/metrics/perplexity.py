@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 import torch
 import torch.nn.functional as F
@@ -13,10 +14,10 @@ from poetry_gen.utils import auto_batch_size_reduction
 class LinePPLMetric(Metric):
     """Calculate the perplexity of a line of text using a given language model."""
 
-    name = "Line Perplexity"
-    return_key = "line_ppl"
-    higher_is_better = False
-    requires_past_lines = False
+    name: ClassVar[str] = "Line Perplexity"
+    return_key: ClassVar[str] = "line_ppl"
+    higher_is_better: ClassVar[bool] = False
+    requires_past_lines: ClassVar[bool] = False
 
     model: PreTrainedModel
     tokenizer: PreTrainedTokenizer

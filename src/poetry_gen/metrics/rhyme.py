@@ -1,5 +1,6 @@
 import string
 from dataclasses import dataclass
+from typing import ClassVar
 
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.rhymer import Rhymer
@@ -7,13 +8,17 @@ from poetry_gen.rhymer import Rhymer
 
 @dataclass
 class RhymeMetric(Metric):
-    name = "Rhyme"
-    return_key = "rhyme"
-    higher_is_better = True
-    requires_past_lines = True
+    name: ClassVar[str] = "Rhyme"
+    return_key: ClassVar[str] = "rhyme"
+    higher_is_better: ClassVar[bool] = True
+    requires_past_lines: ClassVar[bool] = True
 
     rhymer: Rhymer
-    rhyme_scheme: str
+    rhyme_scheme: str | list[str]
+
+    def __post_init__(self):
+        if isinstance(self.rhyme_scheme, list):
+            self.rhyme_scheme = "".join(self.rhyme_scheme)
 
     def score(self, line: str, past_lines: list[str]) -> Score:
         """

@@ -1,6 +1,7 @@
 import warnings
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
+from typing import ClassVar
 
 import torch
 from sentence_transformers import SentenceTransformer
@@ -21,10 +22,10 @@ class TargetSetSim(StrEnum):
 
 @dataclass
 class LineSemSimMetric(Metric):
-    name = "Line Semantic Similarity"
-    return_key = "line_semsim"
-    higher_is_better = True
-    requires_past_lines = True
+    name: ClassVar[str] = "Line Semantic Similarity"
+    return_key: ClassVar[str] = "line_semsim"
+    higher_is_better: ClassVar[bool] = True
+    requires_past_lines: ClassVar[bool] = True
 
     model: SentenceTransformer
     encode_kwargs: dict = field(default_factory=dict)

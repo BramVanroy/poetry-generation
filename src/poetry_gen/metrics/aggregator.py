@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from statistics import geometric_mean, mean
 from typing import Literal
 
@@ -8,10 +8,20 @@ from poetry_gen.metrics.base import Score
 
 @dataclass
 class Aggregator(ABC):
-    """Aggregator class to combine multiple scores into a single score"""
+    """Aggregator class to combine multiple scores into a single score
 
-    na_handling: Literal["remove", "replace", "raise"] = "remove"
+    :param na_handling: how to handle None scores
+    - remove: remove the score
+    - replace: replace the score with the fillna parameter
+    - raise: raise a ValueError
+    :param fillna: value to replace None scores with if na_handling is set to 'replace'
+    :param weights: weights to apply to the scores. If None, all scores are treated equally.
+    Should be a dictionary with the score name as key and the weight as value.
+    """
+
+    na_handling: Literal["remove", "replace", "raise"] = "replace"
     fillna: float = 0.0
+    weights: dict[str, float] = field(default_factory=dict)  # Changed: Initialize with an empty dict
 
     @abstractmethod
     def __call__(self, scores: list[Score], **kwargs) -> float:
@@ -37,7 +47,9 @@ class Aggregator(ABC):
                 elif self.na_handling == "ignore":
                     continue
                 elif self.na_handling == "replace":
-                    new_score = Score(**asdict(score), value=self.fillna)
+                    score_props = asdict(score)
+                    score_props["value"] = self.fillna
+                    new_score = Score(**score_props)
                     new_scores.append(new_score)
             else:
                 new_scores.append(score)
@@ -47,15 +59,44 @@ class Aggregator(ABC):
 
         return new_scores
 
+    def weigh_scores(self, scores: list[Score]) -> list[Score]:
+        """Apply weights to the scores. If no weights are provided, all scores are treated equally.
+
+        :param scores: the original scores
+        :return: the updated scores
+        """
+        new_scores = []
+        for score in scores:
+            name = score.custom_name if score.custom_name else score.name
+            weight = self.weights.get(name, 1.0)  # Changed: Get weight, default to 1.0 if not found
+            score_props = asdict(score)
+            if score_props["value"] is not None:  # Ensure value is not None before multiplication
+                score_props["value"] *= weight
+            new_score = Score(**score_props)
+            new_scores.append(new_score)
+
+        return new_scores
+
 
 @dataclass
 class SimpleAggregator(Aggregator):
-    """Simple aggregator that sums all the scores. By default accounting for 'higher_is_better'"""
+    """Simple aggregator that sums all the scores.
+
+    :param na_handling: how to handle None scores
+    - remove: remove the score
+    - replace: replace the score with the fillna parameter
+    - raise: raise a ValueError
+    :param fillna: value to replace None scores with if na_handling is set to 'replace'
+    :param weights: weights to apply to the scores. If None, all scores are treated equally.
+    Should be a dictionary with the score name as key and the weight as value.
+    :param consider_higher_better: if True, the higher the score, the better. If False, the lower the score, the better.
+    """
 
     consider_higher_better: bool = True
 
     def __call__(self, scores: list[Score], **kwargs):
         scores = self.process_none(scores)
+        scores = self.weigh_scores(scores)
         final_score = 0
         for score in scores:
             if score.higher_is_better or not self.consider_higher_better:
@@ -67,15 +108,29 @@ class SimpleAggregator(Aggregator):
 
 @dataclass
 class MeanAggregator(SimpleAggregator):
-    """Aggregator that calculates the mean of the scores, can be arithmetic, geometric or harmonic"""
+    """Aggregator that calculates the mean of the scores, can be arithmetic, geometric or harmonic
 
-    mean_type: Literal["arithmetic", "geometric", "harmonic"] = "geometric"
+    :param na_handling: how to handle None scores
+    - remove: remove the score
+    - replace: replace the score with the fillna parameter
+    - raise: raise a ValueError
+    :param fillna: value to replace None scores with if na_handling is set to 'replace'
+    :param weights: weights to apply to the scores. If None, all scores are treated equally.
+    Should be a dictionary with the score name as key and the weight as value.
+    :param consider_higher_better: if True, the higher the score, the better. If False, the lower the score, the better.
+    :param mean_type: the type of mean to calculate. Can be 'arithmetic', 'geometric' or 'harmonic'.
+    - arithmetic: the arithmetic mean (i.e. the sum of the scores divided by the number of scores)
+    - geometric: the geometric mean (i.e. the nth root of the product of the scores, where n is the number of scores)
+    - harmonic: the harmonic mean (i.e. the number of scores divided by the sum of the reciprocals of the scores)
+    """
+
+    mean_type: Literal["arithmetic", "geometric", "harmonic"] = "harmonic"
 
     def __post_init__(self):
         if self.mean_type not in ["arithmetic", "geometric", "harmonic"]:
             raise ValueError(f"mean_type must be one of 'arithmetic', 'geometric', 'harmonic', got {self.mean_type}")
 
-    def __call__(self, scores: list[Score], **kwargs):
+    def __call__(self, scores: list[Score]):
         """Calculate the mean of the scores, can be arithmetic, geometric or harmonic. If higher_is_better
         for a given score is False, and consider_higher_better is True, the score is multiplied by -1 to ensure
         the mean is calculated correctly. The output of this aggregator will therefore always be higher=better.
@@ -84,6 +139,8 @@ class MeanAggregator(SimpleAggregator):
         :return: the mean of the scores
         """
         scores = self.process_none(scores)
+        scores = self.weigh_scores(scores)
+
         if self.consider_higher_better:
             abs_scores = []
             for score in scores:
@@ -104,7 +161,8 @@ class MeanAggregator(SimpleAggregator):
         elif self.mean_type == "geometric":
             return geometric_mean(abs_scores)
         elif self.mean_type == "harmonic":
-            if any(score == 0 for score in abs_scores):
-                raise ValueError("One of the scores is zero. Harmonic mean is undefined for values containing zero.")
-
+            # +1 to avoid division by zero - since harmonic mean will be used
+            # for all lines/texts, there is no problem in adding 1 to all scores
+            # because that will be consistent across all lines/texts
+            abs_scores = [score + 1.0 for score in abs_scores]
             return len(abs_scores) / sum([1 / score for score in abs_scores])

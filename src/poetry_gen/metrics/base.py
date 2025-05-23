@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar
 
 
@@ -10,6 +10,7 @@ class Score:
     name: str
     value: float | None
     higher_is_better: bool
+    custom_name: str | None = field(default=None, kw_only=True)
 
 
 @dataclass
@@ -23,6 +24,7 @@ class Metric(ABC):
     return_key: ClassVar[str]
     higher_is_better: ClassVar[bool]
     requires_past_lines: ClassVar[bool]
+    custom_name: str | None = field(default=None, kw_only=True)
 
     @abstractmethod
     def score(self, *args, **kwargs) -> Score:
