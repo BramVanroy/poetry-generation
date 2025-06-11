@@ -18,5 +18,5 @@ python scripts/run_poet.py --help
 Example:
 
 ```shell
-python scripts/run_poet.py "Amidst the world aflame" chaos -l 9-7-11-9-7 -r A-B-C-A-B
+python scripts/run_poet.py "Treacherous" -l 7-14-14-14-14-7 -r A-B-B-A-A-B -n 128 -m openai-community/gpt2-large --topic wild
 ```
