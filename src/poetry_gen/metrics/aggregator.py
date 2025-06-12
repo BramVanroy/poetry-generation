@@ -15,13 +15,15 @@ class Aggregator(ABC):
     - replace: replace the score with the fillna parameter
     - raise: raise a ValueError
     :param fillna: value to replace None scores with if na_handling is set to 'replace'
+    :param use_norm_scores: if True, use the normalized scores (norm_value) instead of the raw scores (value).
     :param weights: weights to apply to the scores. If None, all scores are treated equally.
     Should be a dictionary with the score name as key and the weight as value.
     """
 
     na_handling: Literal["remove", "replace", "raise"] = "replace"
     fillna: float = 0.0
-    weights: dict[str, float] = field(default_factory=dict)  # Changed: Initialize with an empty dict
+    use_norm_scores: bool = False
+    weights: dict[str, float] = field(default_factory=dict)
 
     @abstractmethod
     def __call__(self, scores: list[Score], **kwargs) -> float:
@@ -41,14 +43,18 @@ class Aggregator(ABC):
         """
         new_scores = []
         for score in scores:
-            if score.value is None:
+            val = score.norm_value if self.use_norm_scores else score.value
+            if val is None:
                 if self.na_handling == "raise":
                     raise ValueError(f"Score value is None: {score}")
                 elif self.na_handling == "ignore":
                     continue
                 elif self.na_handling == "replace":
                     score_props = asdict(score)
-                    score_props["value"] = self.fillna
+                    if self.use_norm_scores:
+                        score_props["norm_value"] = self.fillna
+                    else:
+                        score_props["value"] = self.fillna
                     new_score = Score(**score_props)
                     new_scores.append(new_score)
             else:
@@ -70,8 +76,12 @@ class Aggregator(ABC):
             name = score.custom_name if score.custom_name else score.name
             weight = self.weights.get(name, 1.0)  # Changed: Get weight, default to 1.0 if not found
             score_props = asdict(score)
-            if score_props["value"] is not None:  # Ensure value is not None before multiplication
-                score_props["value"] *= weight
+            if self.use_norm_scores:
+                if score_props["norm_value"] is not None:
+                    score_props["norm_value"] *= weight
+            else:
+                if score_props["value"] is not None:
+                    score_props["value"] *= weight
             new_score = Score(**score_props)
             new_scores.append(new_score)
 
@@ -99,10 +109,11 @@ class SimpleAggregator(Aggregator):
         scores = self.weigh_scores(scores)
         final_score = 0
         for score in scores:
+            val = score.norm_value if self.use_norm_scores else score.value
             if score.higher_is_better or not self.consider_higher_better:
-                final_score += score.value
+                final_score += val
             else:
-                final_score -= score.value
+                final_score -= val
         return final_score
 
 
@@ -141,20 +152,24 @@ class MeanAggregator(SimpleAggregator):
         scores = self.process_none(scores)
         scores = self.weigh_scores(scores)
 
-        if self.consider_higher_better:
+        if self.consider_higher_better and not self.use_norm_scores:
             abs_scores = []
             for score in scores:
+                val = score.norm_value if self.use_norm_scores else score.value
+                if val is None:
+                    continue
+
                 if score.higher_is_better:
-                    abs_scores.append(score.value)
+                    abs_scores.append(val)
                 else:
                     # Turn value negative so that the mean is calculated correctly
                     # by considering the lower value as better
                     # E.g., in the original score 1 would be better than 100
                     # so here we turn that into -1 vs -100 so that the mean
                     # always ends up with higher=better
-                    abs_scores.append(-score.value)
+                    abs_scores.append(-val)
         else:
-            abs_scores = scores
+            abs_scores = [score.norm_value if self.use_norm_scores else score.value for score in scores]
 
         if self.mean_type == "arithmetic":
             return mean(abs_scores)

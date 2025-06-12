@@ -6,14 +6,15 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from typer import Argument, Option
 
 from poetry_gen.metrics import (
-    LinePPLMetric,
+    LineNLLMetric,
     LineSemSimMetric,
     MeanAggregator,
     MetricCombinator,
-    PoemPPLMetric,
+    PoemNLLMetric,
     RhymeMetric,
     SyllableCountMetric,
 )
+from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
 
@@ -87,19 +88,19 @@ def main(
     metric_weights = {
         "line_perplexity": 0.2,
         "poem_perplexity": 0.1,
-        "rhyme": 0.4,  # Higher weight for rhyming
+        "rhyme": 0.4,
         "last_line_semantic_similarity": 0.15,
         "first_line_semantic_similarity": 0.15,
-        "syllable_count": 0.3,  # Higher weight for syllable count
+        "syllable_count": 0.3,
     }
 
     metrics = MetricCombinator(
         metrics=[
-            LinePPLMetric(
+            LineNLLMetric(
                 model=model,
                 tokenizer=tokenizer,
             ),
-            PoemPPLMetric(
+            PoemNLLMetric(
                 model=model,
                 tokenizer=tokenizer,
             ),
@@ -125,7 +126,8 @@ def main(
             ),
             SyllableCountMetric(language=language, line_lengths=line_lengths),
         ],
-        score_aggregator=MeanAggregator(weights=metric_weights),
+        score_normalizer=MinMaxNormalizer(),
+        score_aggregator=MeanAggregator(weights=metric_weights, mean_type="harmonic", use_norm_scores=True),
     )
 
     poet = Poet(
@@ -136,6 +138,7 @@ def main(
         line_lengths=line_lengths,
         rhyme_scheme=rhyme_scheme,
         num_candidates=num_candidates,
+        language=language,
         verbose=True,
         nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle" if topic else None,
     )

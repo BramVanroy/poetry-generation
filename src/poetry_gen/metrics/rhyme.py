@@ -51,11 +51,7 @@ class RhymeMetric(Metric):
             else:
                 score = 0.0
 
-        return Score(
-            name=self.return_key,
-            value=score,
-            higher_is_better=self.higher_is_better,
-        )
+        return self.add_score(score)
 
     def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
         if not past_lines:

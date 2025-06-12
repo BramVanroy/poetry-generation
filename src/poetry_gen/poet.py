@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass, field
 from os import PathLike
 
@@ -13,6 +12,7 @@ from transformers import (
     StoppingCriteriaList,
 )
 
+from poetry_gen.metrics import SyllableCountMetric
 from poetry_gen.metrics.combine_metrics import MetricCombinator
 from poetry_gen.poem import Poem
 from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
@@ -61,12 +61,14 @@ class Poet:
     device_map: str | dict | None = None
     use_torch_compile: bool = False
     auto_reduce_batch_size: bool = True
+    language: str = "en_US"
     verbose: bool = False
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
     model: PreTrainedModel = field(init=False)
     scheme2words: dict[str, set[str]] = field(init=False)
     chosen_rhyme_words: dict[str, set[str]] = field(init=False)
+    syllable_metric: SyllableCountMetric = field(init=False)
 
     def __post_init__(self):
         if getattr(self.combined_metrics, "score_aggregator", None) is None:
@@ -112,6 +114,8 @@ class Poet:
                 f"({len(self.line_lengths)})."
             )
 
+        self.syllable_metric = SyllableCountMetric(language=self.language)
+
     @torch.inference_mode()
     @auto_batch_size_reduction
     def _generate_line_candidates(
@@ -156,6 +160,7 @@ class Poet:
             # Stopping criteria
             line_stopper = MaxSyllLineStopper(
                 tokenizer=self.tokenizer,
+                syllable_metric=self.syllable_metric,
                 prompt_length=encoded.input_ids.shape[-1],
                 line_len_goal=syll_len,
             )
@@ -167,10 +172,10 @@ class Poet:
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
             )
-            
+
             if prior_processor is not None:
                 logits_processor.append(prior_processor)
-            
+
             logits_processor.append(no_punctstart_constraint)
             logits_processor = LogitsProcessorList(logits_processor)
 
@@ -185,7 +190,10 @@ class Poet:
                 generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
             else:
                 generated_tokens = generated
-            lines.extend(self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True))
+            
+            generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
+            # TODO: trim lines that are too long to the syllable length
+            lines.extend()
 
         lines = list({line.strip() for line in lines})
         return lines
@@ -214,22 +222,33 @@ class Poet:
             print(f"Choosing best line for line {line_idx}...")
         rhyme_letter = self.rhyme_scheme[line_idx]
         rhyme_words = self.scheme2words[rhyme_letter]
-        
+
         scores = self.combined_metrics.batch_score(line_candidates, past_lines=past_lines)
 
+        if self.verbose:
+            print(f"Scores for line {line_idx}:")
+            for line, score in zip(line_candidates, scores):
+                print(f"  - '{line}': {score}")
+        exit()
         higher_is_better = self.combined_metrics.score_aggregator.consider_higher_better
         cand_scores = zip(line_candidates, scores)
         cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
+
         best_line = cand_scores[0][0]
 
         if not self.scheme2words[rhyme_letter]:
             rhyme_words = self.rhymer.get_rhyming_words(best_line.split()[-1].strip().lower())
             self.scheme2words[rhyme_letter] = set(rhyme_words)
 
+        # Add last word to the rhyme words for this letter
         self.chosen_rhyme_words[rhyme_letter].add(best_line.split()[-1].strip().lower())
 
         if self.verbose:
             print(f"Finished choosing best line for line {line_idx}: '{best_line}'!")
+
+        if line_idx == 1:
+            exit()
+
         return best_line
 
     def generate_poem(
@@ -274,7 +293,9 @@ class Poet:
 
             poem_so_far = "\n".join(best_lines)
             syll_len = self.line_lengths[line_idx]
-            line_cands = self._generate_line_candidates(poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, **gen_kwargs)
+            line_cands = self._generate_line_candidates(
+                poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, **gen_kwargs
+            )
             best_line = self.choose_best_line(line_cands, line_idx, past_lines)
             best_lines.append(best_line)
             if self.verbose:

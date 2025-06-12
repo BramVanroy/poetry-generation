@@ -11,11 +11,11 @@ from poetry_gen.utils import auto_batch_size_reduction
 
 
 @dataclass
-class LinePPLMetric(Metric):
-    """Calculate the perplexity of a line of text using a given language model."""
+class LineNLLMetric(Metric):
+    """Calculate the avg. token negative log-likelihood of a line of text using a given language model."""
 
-    name: ClassVar[str] = "Line Perplexity"
-    return_key: ClassVar[str] = "line_ppl"
+    name: ClassVar[str] = "Line Avg. Token NLL"
+    return_key: ClassVar[str] = "line_nll"
     higher_is_better: ClassVar[bool] = False
     requires_past_lines: ClassVar[bool] = False
 
@@ -41,8 +41,8 @@ class LinePPLMetric(Metric):
         outputs = self.model(**encoded, labels=target_ids, **self.encode_kwargs)
         return outputs.logits, encoded.input_ids
 
-    def batch_score(self, lines: list[str]) -> list[Score]:
-        ppls = []
+    def batch_score(self, lines: list[str], exp: bool = False) -> list[Score]:
+        scores = []
         for batch_idx in trange(
             0, len(lines), self.batch_size, disable=not self.verbose, desc="Calculating perplexities", leave=False
         ):
@@ -61,20 +61,54 @@ class LinePPLMetric(Metric):
                     shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1), reduction="none"
                 )
                 masked_loss = loss * shift_mask.view(-1)
-                seq_loss = masked_loss.sum() / shift_mask.sum()
-                ppl = torch.exp(seq_loss)
-                ppls.append(None if ppl.isnan() else ppl.item())
+                avg_nll_loss = masked_loss.sum() / (shift_mask.sum() + 1e-8)  # Avoid division by zero
+                if exp:
+                    # Effectively calculating perplexity
+                    scores.append(torch.exp(avg_nll_loss))
+                else:
+                    # Return the average negative log-likelihood
+                    scores.append(avg_nll_loss)
 
-        return [Score(name=self.return_key, value=ppl, higher_is_better=self.higher_is_better) for ppl in ppls]
+        return [self.add_score(value=val) for val in scores]
+
+
+@dataclass
+class PoemNLLMetric(LineNLLMetric):
+    """Calculate the avg. token negative log-likelihood of a poem using a given language model."""
+
+    name: ClassVar[str] = "Poem Avg. Token NLL"
+    return_key: ClassVar[str] = "poem_nll"
+    requires_full_poem: ClassVar[bool] = True
+
+    def score(self, poem: str) -> Score:
+        return self.batch_score([poem])[0]
+
+    @torch.inference_mode()
+    @auto_batch_size_reduction
+    def batch_score(self, poems: list[str]) -> list[Score]:
+        return super().batch_score(poems)
+
+
+@dataclass
+class LinePPLMetric(LineNLLMetric):
+    """Calculate the perplexity of a line of text using a given language model."""
+
+    name: ClassVar[str] = "Line Avg. Token PPL"
+    return_key: ClassVar[str] = "line_ppl"
+
+    def batch_score(self, lines: list[str]) -> list[Score]:
+        """Calculate the perplexity of each line in the batch."""
+        return super().batch_score(lines, exp=True)
 
 
 @dataclass
 class PoemPPLMetric(LinePPLMetric):
     """Calculate the perplexity of a poem using a given language model. Identical to LinePPLMetric except for the name
-    and return key."""
+    and return key, and requires_full_poem=True."""
 
-    name = "Poem Perplexity"
-    return_key = "poem_ppl"
+    name: ClassVar[str] = "Poem Avg. Token Perplexity"
+    return_key: ClassVar[str] = "poem_ppl"
+    requires_full_poem: ClassVar[bool] = True
 
     def score(self, poem: str) -> Score:
         return self.batch_score([poem])[0]

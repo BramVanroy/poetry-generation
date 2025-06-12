@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 @dataclass
@@ -10,6 +10,7 @@ class Score:
     name: str
     value: float | None
     higher_is_better: bool
+    norm_value: float | None = None
     custom_name: str | None = field(default=None, kw_only=True)
 
 
@@ -24,6 +25,7 @@ class Metric(ABC):
     return_key: ClassVar[str]
     higher_is_better: ClassVar[bool]
     requires_past_lines: ClassVar[bool]
+    requires_full_poem: ClassVar[bool] = False
     custom_name: str | None = field(default=None, kw_only=True)
 
     @abstractmethod
@@ -33,3 +35,7 @@ class Metric(ABC):
     @abstractmethod
     def batch_score(self, *args, **kwargs) -> list[Score]:
         raise NotImplementedError
+
+    def add_score(self, value: Any) -> Score:
+        """Create a Score object from a value."""
+        return Score(name=self.name, value=value, higher_is_better=self.higher_is_better, custom_name=self.custom_name)

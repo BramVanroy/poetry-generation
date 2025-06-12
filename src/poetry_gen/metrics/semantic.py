@@ -83,4 +83,4 @@ class LineSemSimMetric(Metric):
             # Extract similarity of each line to target
             sims.extend(batch_sims)
 
-        return [Score(name=self.return_key, value=sim, higher_is_better=self.higher_is_better) for sim in sims]
+        return [self.add_score(sim) for sim in sims]
