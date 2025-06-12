@@ -53,4 +53,4 @@ class MaxSyllLineStopper(StoppingCriteria):
             if num_syllables >= self.rhyme_every:
                 do_stops[seq_id] = True
 
-        retrurn all(do_stops)
+        return all(do_stops)

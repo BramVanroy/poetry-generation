@@ -192,8 +192,13 @@ class Poet:
                 generated_tokens = generated
             
             generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
-            # TODO: trim lines that are too long to the syllable length
-            lines.extend()
+            
+            trimmed_lines = []
+            for line in generated_lines:
+                # TODO: trim lines that are too long to the syllable length
+                trimmed_lines.append(line)
+                    
+            lines.extend(trimmed_lines)
 
         lines = list({line.strip() for line in lines})
         return lines
