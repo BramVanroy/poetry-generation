@@ -348,11 +348,12 @@ class SteeredPoet(Poet):
         self.sparse_autoencoder = self.sparse_autoencoder.to(self.model.device)
 
         if isinstance(self.steering_coefficients, (int, float)):
-            coeffs = [float(self.steering_coefficients)] * len(self.steering_layers)
+            coeffs = [float(self.steering_coefficients)]
         else:
             coeffs = list(self.steering_coefficients)
-            if len(coeffs) == 1 and len(self.steering_layers) > 1:
-                coeffs = coeffs * len(self.steering_layers)
+
+        if len(coeffs) == 1 and len(self.steering_layers) > 1:
+            coeffs = coeffs * len(self.steering_layers)
 
         if len(coeffs) != len(self.steering_layers):
             raise ValueError(
@@ -418,9 +419,9 @@ class SteeredPoet(Poet):
             try:
                 hidden_state = outputs.hidden_states[layer_idx + 1]
             except IndexError as exc:
+                max_available = len(outputs.hidden_states) - 2
                 raise ValueError(
-                    f"Requested steering layer {layer_idx}, but model only returned {len(outputs.hidden_states) - 1} "
-                    "decoder layer hidden states."
+                    f"Requested steering layer {layer_idx}, but the highest available layer index is {max_available}."
                 ) from exc
 
             token_act = hidden_state[:, -1] if hidden_state.dim() == 3 else hidden_state
