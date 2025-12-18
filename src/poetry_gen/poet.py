@@ -400,7 +400,12 @@ class SteeredPoet(Poet):
         if topic in self._steering_cache:
             return self._steering_cache[topic]
 
-        steering_prompt = self.steering_prompt_template.format(topic=topic) if self.steering_prompt_template else topic
+        try:
+            steering_prompt = (
+                self.steering_prompt_template.format(topic=topic) if self.steering_prompt_template else topic
+            )
+        except KeyError as exc:
+            raise ValueError("`steering_prompt_template` must only contain a `{topic}` placeholder.") from exc
         encoded = self.tokenizer(steering_prompt, return_tensors="pt").to(self.model.device)
 
         with torch.no_grad():
