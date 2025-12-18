@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from os import PathLike
+from collections.abc import Sequence
 
 import torch
 from tqdm import trange
@@ -79,7 +80,7 @@ class Poet:
 
         if isinstance(self.model_or_model_name, str):
             self.model = AutoModelForCausalLM.from_pretrained(
-                self.model_name, device_map=self.device_map, **self.model_init_kwargs
+                self.model_or_model_name, device_map=self.device_map, **self.model_init_kwargs
             )
         elif isinstance(self.model_or_model_name, PreTrainedModel):
             self.model = self.model_or_model_name
@@ -319,3 +320,222 @@ class Poet:
 
         poem_so_far = "\n".join(best_lines)
         return poem_so_far
+
+
+@dataclass
+class SteeredPoet(Poet):
+    """
+    Variant of `Poet` that steers the model by adding sparse auto-encoder features to intermediate layers.
+
+    Instead of manipulating the final token probabilities (as done with the NMF prior in `Poet`), this class
+    computes a steering vector for a given topic using a provided sparse autoencoder and injects that vector
+    into chosen decoder layers during generation.
+    """
+
+    sparse_autoencoder: torch.nn.Module | None = None
+    steering_layers: Sequence[int] = field(default_factory=list)
+    steering_coefficients: float | Sequence[float] = 1.0
+    steering_prompt_template: str = "{topic}"
+    _steering_cache: dict[str, dict[int, torch.Tensor]] = field(init=False, default_factory=dict)
+
+    def __post_init__(self):
+        if self.sparse_autoencoder is None:
+            raise ValueError("`sparse_autoencoder` must be provided when using SteeredPoet.")
+        if not self.steering_layers:
+            raise ValueError("`steering_layers` cannot be empty for SteeredPoet.")
+
+        super().__post_init__()
+        self.sparse_autoencoder = self.sparse_autoencoder.to(self.model.device)
+
+        if isinstance(self.steering_coefficients, (int, float)):
+            coeffs = [float(self.steering_coefficients)] * len(self.steering_layers)
+        else:
+            coeffs = list(self.steering_coefficients)
+            if len(coeffs) == 1 and len(self.steering_layers) > 1:
+                coeffs = coeffs * len(self.steering_layers)
+
+        if len(coeffs) != len(self.steering_layers):
+            raise ValueError(
+                "`steering_coefficients` must either be a single float or have the same length as `steering_layers`."
+            )
+
+        self._steering_coefficients = coeffs
+
+    def _get_decoder_layers(self):
+        if hasattr(self.model, "model") and hasattr(self.model.model, "layers"):
+            return self.model.model.layers
+        if hasattr(self.model, "transformer") and hasattr(self.model.transformer, "h"):
+            return self.model.transformer.h
+        raise ValueError("Could not identify decoder layers on the provided model for steering.")
+
+    def _encode_with_sae(self, activations: torch.Tensor) -> torch.Tensor:
+        sae = self.sparse_autoencoder
+        if hasattr(sae, "encode"):
+            return sae.encode(activations)
+        if hasattr(sae, "encoder"):
+            return sae.encoder(activations)
+
+        sae_out = sae(activations)
+        if isinstance(sae_out, tuple):
+            return sae_out[1] if len(sae_out) > 1 else sae_out[0]
+        return sae_out
+
+    def _decode_with_sae(self, latents: torch.Tensor) -> torch.Tensor:
+        sae = self.sparse_autoencoder
+        if hasattr(sae, "decode"):
+            return sae.decode(latents)
+        if hasattr(sae, "decoder"):
+            return sae.decoder(latents)
+
+        try:
+            decoded = sae(latents)
+        except Exception as exc:  # pragma: no cover - defensive
+            raise ValueError(
+                "Sparse autoencoder must expose a `decode` method or `decoder` module to build steering vectors."
+            ) from exc
+
+        return decoded[0] if isinstance(decoded, tuple) else decoded
+
+    def _build_steering_vectors(self, topic: str) -> dict[int, torch.Tensor]:
+        if topic in self._steering_cache:
+            return self._steering_cache[topic]
+
+        steering_prompt = self.steering_prompt_template.format(topic=topic) if self.steering_prompt_template else topic
+        encoded = self.tokenizer(steering_prompt, return_tensors="pt").to(self.model.device)
+
+        with torch.no_grad():
+            outputs = self.model(**encoded, output_hidden_states=True, use_cache=False)
+
+        if outputs.hidden_states is None:
+            raise ValueError("Model must return hidden states to compute steering vectors.")
+
+        vectors: dict[int, torch.Tensor] = {}
+        for layer_idx, coeff in zip(self.steering_layers, self._steering_coefficients):
+            try:
+                hidden_state = outputs.hidden_states[layer_idx + 1]
+            except IndexError as exc:
+                raise ValueError(
+                    f"Requested steering layer {layer_idx}, but model only returned {len(outputs.hidden_states) - 1} "
+                    "decoder layer hidden states."
+                ) from exc
+
+            token_act = hidden_state[:, -1] if hidden_state.dim() == 3 else hidden_state
+            latents = self._encode_with_sae(token_act)
+            decoded = self._decode_with_sae(latents)
+
+            if decoded.dim() == 2:
+                decoded = decoded.unsqueeze(1)
+
+            vectors[layer_idx] = decoded.to(self.model.device) * coeff
+
+        self._steering_cache[topic] = vectors
+        return vectors
+
+    def _register_steering_hooks(self, steering_vectors: dict[int, torch.Tensor]):
+        handles = []
+        decoder_layers = self._get_decoder_layers()
+
+        for layer_idx in self.steering_layers:
+            layer_module = decoder_layers[layer_idx]
+            vector = steering_vectors[layer_idx]
+
+            def _hook(_module, _input, output, steer_vector=vector):
+                if isinstance(output, tuple):
+                    hidden = output[0]
+                    steer = steer_vector.to(hidden.device)
+                    if steer.dim() == 2:
+                        steer = steer.unsqueeze(1)
+                    steered_hidden = hidden + steer
+                    return (steered_hidden, *output[1:])
+
+                steer = steer_vector.to(output.device)
+                if steer.dim() == 2:
+                    steer = steer.unsqueeze(1)
+                return output + steer
+
+            handles.append(layer_module.register_forward_hook(_hook))
+
+        return handles
+
+    @torch.inference_mode()
+    @auto_batch_size_reduction
+    def _generate_line_candidates(
+        self,
+        prompt: str,
+        *,
+        line_idx: int,
+        syll_len: int,
+        topic: str | None = None,
+        only_return_generation: bool = True,
+        **gen_kwargs,
+    ) -> list[str]:
+        print(f"# Generating line {line_idx} with syllable length {syll_len} with prompt '{prompt}'")
+        prompt_batched = [prompt] * self.num_candidates
+        lines = []
+
+        disable_eos = DisableEosLogits(tokenizer=self.tokenizer)
+        steer_handles = []
+
+        if topic:
+            steer_vectors = self._build_steering_vectors(topic)
+            steer_handles = self._register_steering_hooks(steer_vectors)
+
+        try:
+            for batch_idx in trange(
+                0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
+            ):
+                batch = prompt_batched[batch_idx : batch_idx + self.batch_size]
+                encoded = self.tokenizer(batch, return_tensors="pt").to(self.model.device)
+
+                line_stopper = MaxSyllLineStopper(
+                    tokenizer=self.tokenizer,
+                    syllable_metric=self.syllable_metric,
+                    line_len_goal=syll_len,
+                    prompt_length=encoded.input_ids.shape[-1],
+                )
+                stopping_criteria = StoppingCriteriaList([line_stopper])
+
+                logits_processor = [disable_eos]
+                no_punctstart_constraint = NoStartPunctLogits(
+                    tokenizer=self.tokenizer,
+                    prompt_length=encoded.input_ids.shape[-1],
+                )
+                logits_processor.append(no_punctstart_constraint)
+                logits_processor = LogitsProcessorList(logits_processor)
+
+                generated = self.model.generate(
+                    **encoded,
+                    stopping_criteria=stopping_criteria,
+                    logits_processor=logits_processor,
+                    pad_token_id=self.tokenizer.eos_token_id,
+                    **gen_kwargs,
+                )
+                if only_return_generation:
+                    generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
+                else:
+                    generated_tokens = generated
+
+                generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
+
+                trimmed_lines = []
+                for line in generated_lines:
+                    if self.verbose:
+                        init_syll = self.syllable_metric.count_syllables_pyphen(line)
+                        print(f"Line '{line}' has {init_syll} syllables.")
+
+                    while (num_syll := self.syllable_metric.count_syllables_pyphen(line)) > syll_len:
+                        if self.verbose:
+                            print(
+                                f"Trimming line '{line}' to fit syllable length {syll_len} (currently {num_syll})..."
+                            )
+                        line = " ".join(line.split()[:-1])
+
+                    trimmed_lines.append(line)
+
+                lines.extend(trimmed_lines)
+        finally:
+            for handle in steer_handles:
+                handle.remove()
+
+        lines = list({line.strip() for line in lines if line.strip()})
+        return lines
