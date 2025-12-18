@@ -387,14 +387,13 @@ class SteeredPoet(Poet):
         if hasattr(sae, "decoder"):
             return sae.decoder(latents)
 
-        try:
-            decoded = sae(latents)
-        except Exception as exc:  # pragma: no cover - defensive
-            raise ValueError(
-                "Sparse autoencoder must expose a `decode` method or `decoder` module to build steering vectors."
-            ) from exc
+        raise ValueError("Sparse autoencoder must expose a `decode` method or `decoder` module to build steering vectors.")
 
-        return decoded[0] if isinstance(decoded, tuple) else decoded
+    def _prepare_steer_vector(self, steer_vector: torch.Tensor, hidden: torch.Tensor) -> torch.Tensor:
+        steer = steer_vector.to(hidden.device)
+        if steer.dim() == 2:
+            steer = steer.unsqueeze(1)
+        return steer
 
     def _build_steering_vectors(self, topic: str) -> dict[int, torch.Tensor]:
         if topic in self._steering_cache:
@@ -436,6 +435,18 @@ class SteeredPoet(Poet):
         self._steering_cache[topic] = vectors
         return vectors
 
+    def _build_steering_hook(self, steer_vector: torch.Tensor):
+        def _hook(_module, _input, output):
+            if isinstance(output, tuple):
+                hidden = output[0]
+                steer = self._prepare_steer_vector(steer_vector, hidden)
+                return (hidden + steer, *output[1:])
+
+            steer = self._prepare_steer_vector(steer_vector, output)
+            return output + steer
+
+        return _hook
+
     def _register_steering_hooks(self, steering_vectors: dict[int, torch.Tensor]):
         handles = []
         decoder_layers = self._get_decoder_layers()
@@ -444,21 +455,7 @@ class SteeredPoet(Poet):
             layer_module = decoder_layers[layer_idx]
             vector = steering_vectors[layer_idx]
 
-            def _hook(_module, _input, output, steer_vector=vector):
-                if isinstance(output, tuple):
-                    hidden = output[0]
-                    steer = steer_vector.to(hidden.device)
-                    if steer.dim() == 2:
-                        steer = steer.unsqueeze(1)
-                    steered_hidden = hidden + steer
-                    return (steered_hidden, *output[1:])
-
-                steer = steer_vector.to(output.device)
-                if steer.dim() == 2:
-                    steer = steer.unsqueeze(1)
-                return output + steer
-
-            handles.append(layer_module.register_forward_hook(_hook))
+            handles.append(layer_module.register_forward_hook(self._build_steering_hook(vector)))
 
         return handles
 
@@ -474,7 +471,8 @@ class SteeredPoet(Poet):
         only_return_generation: bool = True,
         **gen_kwargs,
     ) -> list[str]:
-        print(f"# Generating line {line_idx} with syllable length {syll_len} with prompt '{prompt}'")
+        if self.verbose:
+            print(f"# Generating line {line_idx} with syllable length {syll_len} with prompt '{prompt}'")
         prompt_batched = [prompt] * self.num_candidates
         lines = []
 
