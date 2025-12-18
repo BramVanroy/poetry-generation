@@ -82,7 +82,7 @@ select = ["C", "E", "F", "I", "W"]
 
 [tool.ruff.lint.isort]
 lines-after-imports = 2
-known-first-party = ["mw_prediction"]
+known-first-party = ["poetry_gen"]
 
 [tool.ruff.format]
 # Like Black, use double quotes for strings.

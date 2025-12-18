@@ -1,9 +1,5 @@
-from typing import Annotated
-
-import typer
 from sentence_transformers import SentenceTransformer
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from typer import Argument, Option
 
 from poetry_gen.metrics import (
     LineNLLMetric,
@@ -67,7 +63,7 @@ def main(
     #         help="the language of the poem. Needs to be provided for syllable counting with 'pyphen'.",
     #     ),
     # ] = "en_US",
-):  
+):
     line_lengths = "11-6-8-11-6-8"
     rhyme_scheme = "A-B-A-B-C-B"
     prompt = "An old, silent"

@@ -143,7 +143,7 @@ class Poet:
 
         # We do not want to generate EOS tokens, since stopping is controlled by the stopping criteria.
         disable_eos = DisableEosLogits(tokenizer=self.tokenizer)
-        
+
         prior_processor = None
         if topic:
             if not self.nmf_file:
@@ -195,9 +195,9 @@ class Poet:
                 generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
             else:
                 generated_tokens = generated
-            
+
             generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
-            
+
             # Trim lines to at most the desired syllable length
             trimmed_lines = []
             for line in generated_lines:
@@ -248,7 +248,7 @@ class Poet:
             print(f"Scores for line {line_idx}:")
             for line, score in zip(line_candidates, scores):
                 print(f"  - '{line}': {score}")
-        
+
         higher_is_better = self.combined_metrics.score_aggregator.consider_higher_better
         cand_scores = zip(line_candidates, scores)
         cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
@@ -292,7 +292,8 @@ class Poet:
         # Complete the first line
         if self.verbose:
             print("Completing the first line...")
-        fill_up_prompt_len = self._verify_init_prompt(prompt)
+        # TODO: check if prompt already has the right length
+        # fill_up_prompt_len = self._verify_init_prompt(prompt)
         first_line_cands = self._generate_line_candidates(
             prompt, topic=topic, line_idx=0, syll_len=self.line_lengths[0], only_return_generation=False, **gen_kwargs
         )

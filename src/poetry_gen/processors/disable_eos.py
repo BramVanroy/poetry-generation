@@ -20,7 +20,6 @@ class DisableEosLogits(LogitsProcessor):
         if self.eos_token_id is None:
             raise ValueError("The tokenizer must have an EOS token defined.")
 
-
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         scores[:, self.eos_token_id] = -torch.inf
         return scores

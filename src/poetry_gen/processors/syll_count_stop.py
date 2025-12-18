@@ -50,7 +50,7 @@ class MaxSyllLineStopper(StoppingCriteria):
         """
         do_stops = []
         for sequence in input_ids:
-            text = self.tokenizer.decode(sequence[self.prompt_length:], skip_special_tokens=True).strip()
+            text = self.tokenizer.decode(sequence[self.prompt_length :], skip_special_tokens=True).strip()
             num_syllables = self.syllable_metric.count_syllables_pyphen(text)
             do_stops.append(num_syllables >= self.rhyme_every)
             if self.verbose:

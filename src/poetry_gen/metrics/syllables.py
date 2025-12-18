@@ -37,7 +37,7 @@ class SyllableCountMetric(Metric):
         curr_line_idx = len(past_lines) if past_lines else 0
         if self.line_lengths is None:
             raise ValueError("Line lengths must be provided when scoring.")
-        
+
         num_req_syllables = self.line_lengths[curr_line_idx]
         # _, max_syll_naive = naive_count_syllables(line)  # Earlier naive method
         syll_count = self.count_syllables_pyphen(line)
