@@ -13,8 +13,9 @@ class MaxSyllLineStopper(StoppingCriteria):
         self,
         tokenizer: PreTrainedTokenizer,
         syllable_metric: SyllableCountMetric,
-        prompt_length: int,
         line_len_goal: int = 7,
+        prompt_length: int = 0,
+        verbose: bool = False,
         *args,
         **kwargs,
     ):
@@ -28,12 +29,13 @@ class MaxSyllLineStopper(StoppingCriteria):
         :param args: args to pass to the superclass
         :param kwargs: kwargs to pass to the superclass
         """
-        self.syllable_metric = syllable_metric
         super().__init__(*args, **kwargs)
 
+        self.syllable_metric = syllable_metric
         self.tokenizer = tokenizer
-        self.prompt_length = prompt_length
         self.rhyme_every = line_len_goal
+        self.prompt_length = prompt_length
+        self.verbose = verbose
 
     def __call__(self, input_ids: torch.LongTensor, *args, **kwargs) -> bool:
         """
@@ -46,11 +48,15 @@ class MaxSyllLineStopper(StoppingCriteria):
         :param kwargs: additional kwargs
         :return: True if all sequences in the batch have reached or exceeded the desired number of syllables, False otherwise.
         """
-        do_stops = [False] * input_ids.shape[0]
-        for seq_id, sequence in enumerate(input_ids):
-            text = self.tokenizer.decode(sequence[self.prompt_length :]).strip()
+        do_stops = []
+        for sequence in input_ids:
+            text = self.tokenizer.decode(sequence[self.prompt_length:], skip_special_tokens=True).strip()
             num_syllables = self.syllable_metric.count_syllables_pyphen(text)
-            if num_syllables >= self.rhyme_every:
-                do_stops[seq_id] = True
+            do_stops.append(num_syllables >= self.rhyme_every)
+            if self.verbose:
+                print(f"Text: '{text}', Syllables: {num_syllables}, Stop: {do_stops[-1]}")
 
-        return all(do_stops)
+        all_length_reached = all(do_stops)
+        if self.verbose:
+            print(f"Stopping criteria: {all_length_reached} for input_ids: {input_ids.shape} with lengths: {do_stops}")
+        return all_length_reached

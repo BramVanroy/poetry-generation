@@ -15,6 +15,7 @@ from transformers import (
 from poetry_gen.metrics import SyllableCountMetric
 from poetry_gen.metrics.combine_metrics import MetricCombinator
 from poetry_gen.poem import Poem
+from poetry_gen.processors.disable_eos import DisableEosLogits
 from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
 from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
@@ -136,9 +137,13 @@ class Poet:
         :param gen_kwargs: keyword argyments to pass to the generate call
         :return: the generated line
         """
+        print(f"# Generating line {line_idx} with syllable length {syll_len} with prompt '{prompt}'")
         prompt_batched = [prompt] * self.num_candidates
         lines = []
 
+        # We do not want to generate EOS tokens, since stopping is controlled by the stopping criteria.
+        disable_eos = DisableEosLogits(tokenizer=self.tokenizer)
+        
         prior_processor = None
         if topic:
             if not self.nmf_file:
@@ -161,13 +166,13 @@ class Poet:
             line_stopper = MaxSyllLineStopper(
                 tokenizer=self.tokenizer,
                 syllable_metric=self.syllable_metric,
-                prompt_length=encoded.input_ids.shape[-1],
                 line_len_goal=syll_len,
+                prompt_length=encoded.input_ids.shape[-1],
             )
             stopping_criteria = StoppingCriteriaList([line_stopper])
 
             # Logits processors
-            logits_processor = []
+            logits_processor = [disable_eos]
             no_punctstart_constraint = NoStartPunctLogits(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
@@ -193,14 +198,23 @@ class Poet:
             
             generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
             
+            # Trim lines to at most the desired syllable length
             trimmed_lines = []
             for line in generated_lines:
-                # TODO: trim lines that are too long to the syllable length
+                if self.verbose:
+                    init_syll = self.syllable_metric.count_syllables_pyphen(line)
+                    print(f"Line '{line}' has {init_syll} syllables.")
+
+                while (num_syll := self.syllable_metric.count_syllables_pyphen(line)) > syll_len:
+                    if self.verbose:
+                        print(f"Trimming line '{line}' to fit syllable length {syll_len} (currently {num_syll})...")
+                    line = " ".join(line.split()[:-1])
+
                 trimmed_lines.append(line)
-                    
+
             lines.extend(trimmed_lines)
 
-        lines = list({line.strip() for line in lines})
+        lines = list({line.strip() for line in lines if line.strip()})
         return lines
 
     def _verify_init_prompt(self, prompt: str) -> int:
@@ -234,7 +248,7 @@ class Poet:
             print(f"Scores for line {line_idx}:")
             for line, score in zip(line_candidates, scores):
                 print(f"  - '{line}': {score}")
-        exit()
+        
         higher_is_better = self.combined_metrics.score_aggregator.consider_higher_better
         cand_scores = zip(line_candidates, scores)
         cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
@@ -250,9 +264,6 @@ class Poet:
 
         if self.verbose:
             print(f"Finished choosing best line for line {line_idx}: '{best_line}'!")
-
-        if line_idx == 1:
-            exit()
 
         return best_line
 
@@ -283,7 +294,7 @@ class Poet:
             print("Completing the first line...")
         fill_up_prompt_len = self._verify_init_prompt(prompt)
         first_line_cands = self._generate_line_candidates(
-            prompt, topic=topic, line_idx=0, syll_len=fill_up_prompt_len, only_return_generation=False, **gen_kwargs
+            prompt, topic=topic, line_idx=0, syll_len=self.line_lengths[0], only_return_generation=False, **gen_kwargs
         )
         first_line = self.choose_best_line(first_line_cands, 0, None)
         if self.verbose:
@@ -296,7 +307,7 @@ class Poet:
                 print(f"Generating line {line_idx}...")
             past_lines = best_lines[:line_idx]
 
-            poem_so_far = "\n".join(best_lines)
+            poem_so_far = " ".join(best_lines)
             syll_len = self.line_lengths[line_idx]
             line_cands = self._generate_line_candidates(
                 poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, **gen_kwargs

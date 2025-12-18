@@ -37,7 +37,7 @@ class NoStartPunctLogits(LogitsProcessor):
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         # If this is the first token that is being generated after the prompt, make sure that we won't generate
-        # any tokens that start with punctiation
+        # any tokens that start with punctuation
         if input_ids.size(1) - self.prompt_length == 0:
             scores[:, self.ids_start_with_punct] = -torch.inf
         return scores

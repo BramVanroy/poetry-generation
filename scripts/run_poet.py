@@ -20,54 +20,60 @@ from poetry_gen.rhymer import Rhymer
 
 
 def main(
-    prompt: Annotated[
-        str,
-        Argument(help="the prompt to kick-start the poem. Must be shorter than the first line length."),
-    ],
-    line_lengths: Annotated[
-        str,
-        Option(
-            "-l",
-            "--line-lengths",
-            help="the expected line lengths in the poem in num. syllables. Must be a string of integers with a dash inbetween e.g. 5-7-5.",
-        ),
-    ],
-    rhyme_scheme: Annotated[
-        str,
-        Option(
-            "-r",
-            "--rhyme-scheme",
-            help="the rhyme scheme of the poem. Must be a string of letter with a dash inbetween e.g. A-B-A.",
-        ),
-    ],
-    topic: Annotated[
-        str,
-        Option(help="the single-word topic of the poem to use for topic infusion with NMF."),
-    ] = None,
-    model_name: Annotated[
-        str,
-        Option(
-            "-m",
-            "--model-name",
-            help="the generative model to use for generation",
-        ),
-    ] = "gpt2",
-    num_candidates: Annotated[
-        int,
-        Option(
-            "-n",
-            "--num-candidates",
-            help="the number of candidates to use for generation.",
-        ),
-    ] = 128,
-    language: Annotated[
-        str,
-        Option(
-            "--language",
-            help="the language of the poem. Needs to be provided for syllable counting with 'pyphen'.",
-        ),
-    ] = "en_US",
-):
+    # prompt: Annotated[
+    #     str,
+    #     Argument(help="the prompt to kick-start the poem. Must be shorter than the first line length."),
+    # ],
+    # line_lengths: Annotated[
+    #     str,
+    #     Option(
+    #         "-l",
+    #         "--line-lengths",
+    #         help="the expected line lengths in the poem in num. syllables. Must be a string of integers with a dash inbetween e.g. 5-7-5.",
+    #     ),
+    # ],
+    # rhyme_scheme: Annotated[
+    #     str,
+    #     Option(
+    #         "-r",
+    #         "--rhyme-scheme",
+    #         help="the rhyme scheme of the poem. Must be a string of letter with a dash inbetween e.g. A-B-A.",
+    #     ),
+    # ],
+    # topic: Annotated[
+    #     str,
+    #     Option(help="the single-word topic of the poem to use for topic infusion with NMF."),
+    # ] = None,
+    # model_name: Annotated[
+    #     str,
+    #     Option(
+    #         "-m",
+    #         "--model-name",
+    #         help="the generative model to use for generation",
+    #     ),
+    # ] = "gpt2",
+    # num_candidates: Annotated[
+    #     int,
+    #     Option(
+    #         "-n",
+    #         "--num-candidates",
+    #         help="the number of candidates to use for generation.",
+    #     ),
+    # ] = 128,
+    # language: Annotated[
+    #     str,
+    #     Option(
+    #         "--language",
+    #         help="the language of the poem. Needs to be provided for syllable counting with 'pyphen'.",
+    #     ),
+    # ] = "en_US",
+):  
+    line_lengths = "11-6-8-11-6-8"
+    rhyme_scheme = "A-B-A-B-C-B"
+    prompt = "An old, silent"
+    topic = "art"
+    model_name = "openai-community/gpt2"
+
     line_lengths = [int(length) for length in line_lengths.split("-")]
     rhyme_scheme = rhyme_scheme.split("-")
 
@@ -124,7 +130,7 @@ def main(
                 verbose=False,
                 custom_name="last_line_semantic_similarity",
             ),
-            SyllableCountMetric(language=language, line_lengths=line_lengths),
+            SyllableCountMetric(language="en_US", line_lengths=line_lengths),
         ],
         score_normalizer=MinMaxNormalizer(),
         score_aggregator=MeanAggregator(weights=metric_weights, mean_type="harmonic", use_norm_scores=True),
@@ -137,8 +143,8 @@ def main(
         combined_metrics=metrics,
         line_lengths=line_lengths,
         rhyme_scheme=rhyme_scheme,
-        num_candidates=num_candidates,
-        language=language,
+        num_candidates=1024,
+        language="en_US",
         verbose=True,
         nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle" if topic else None,
     )
@@ -149,10 +155,9 @@ def main(
         prompt=prompt,
         topic=topic,
         do_sample=True,
-        top_k=25,
-        temperature=0.6,
-        repetition_penalty=3.0,
-        no_repeat_ngram_size=2,
+        temperature=0.9,
+        repetition_penalty=2.0,
+        no_repeat_ngram_size=3,
     )
     print("\n")
     print("Final poem:")
@@ -160,4 +165,4 @@ def main(
 
 
 if __name__ == "__main__":
-    typer.run(main)
+    main()

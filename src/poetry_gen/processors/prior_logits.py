@@ -46,6 +46,8 @@ class InfusePriorLogits(LogitsProcessor):
         # Adjust scores by adding the prior log
         adjusted_scores = scores + self.prior_log
         # Use the adjusted scores where entropy is below the threshold
+        # Reason: if entropy is high, the model is uncertain, so we don't want to
+        # infuse the prior in that case (we trust the model less)
         adjusted_scores = torch.where(entropy < self.entropy_threshold, scores, adjusted_scores)
 
         if self.verbose and adjusted_scores.ne(scores).any():
