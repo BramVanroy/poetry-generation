@@ -46,7 +46,8 @@ dependencies = [
     "typer<1",
     "typer-cli",
     "wheel",
-    "pyphen>=0.14.0"
+    "pyphen>=0.14.0",
+    "nnsight>=0.5.12",
 ]
 
 [project.urls]

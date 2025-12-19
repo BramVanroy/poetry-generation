@@ -5,9 +5,11 @@ WIP.
 ## Installation
 
 1. git clone this repo
-2. pip install -e .[dev]
+2. uv sync --dev
 
 ## Usage
+
+[incomplete]
 
 For help:
 
