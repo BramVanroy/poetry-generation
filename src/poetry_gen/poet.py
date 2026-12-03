@@ -40,7 +40,6 @@ class Poet:
             a good line.
         batch_size: Initial batch size for generation.
         nmf_file: File with the NMF data. Required if a poem is generated with a topic.
-        max_rhmyme_candidates: Not used at the moment.
         device_map: Device map for loading the model. Only used if a model name is given.
         use_torch_compile: Whether to compile the model with torch.compile.
         auto_reduce_batch_size: Whether to reduce the batch size automatically after a CUDA out-of-memory error.
@@ -59,7 +58,6 @@ class Poet:
     num_candidates: int = 5
     batch_size: int = 4
     nmf_file: str | PathLike | None = None
-    max_rhmyme_candidates: int = 1
     device_map: str | dict | None = None
     use_torch_compile: bool = False
     auto_reduce_batch_size: bool = True
