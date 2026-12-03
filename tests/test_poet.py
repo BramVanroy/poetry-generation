@@ -7,6 +7,9 @@ from tokenizers.models import WordLevel
 from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
 
 from poetry_gen.metrics import MeanAggregator, MetricCombinator
+from poetry_gen.metrics.aggregator import SimpleAggregator
+from poetry_gen.metrics.base import Metric, Score
+from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
 
 
@@ -54,3 +57,32 @@ def test_poet_rejects_line_lengths_that_differ_from_rhyme_scheme(line_lengths: l
             line_lengths=line_lengths,
             rhyme_scheme="ABA",
         )
+
+
+class LineLengthMetric(Metric):
+    name = "Line Length"
+    higher_is_better = True
+    requires_past_lines = False
+
+    def score(self, line: str) -> Score:
+        return self.add_score(float(len(line)))
+
+    def batch_score(self, lines: list[str]) -> list[Score]:
+        return [self.score(line) for line in lines]
+
+
+@pytest.mark.parametrize("consider_higher_better", [True, False])
+@pytest.mark.parametrize("normalizer", [None, MinMaxNormalizer()])
+def test_poet_chooses_the_best_line_in_both_directions(
+    normalizer: MinMaxNormalizer | None, consider_higher_better: bool
+):
+    aggregator = SimpleAggregator(
+        use_norm_scores=normalizer is not None, consider_higher_better=consider_higher_better
+    )
+    poet = Poet(
+        model_or_model_name=tiny_model(),
+        tokenizer=tiny_tokenizer(),
+        rhymer=SimpleNamespace(get_rhyming_words=lambda word: [word]),
+        combined_metrics=MetricCombinator([LineLengthMetric()], aggregator, normalizer),
+    )
+    assert poet.choose_best_line(["art", "some longer art", "my art"], 0, None) == "some longer art"
