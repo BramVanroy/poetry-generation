@@ -21,8 +21,7 @@ class RhymeMetric(Metric):
             self.rhyme_scheme = "".join(self.rhyme_scheme)
 
     def score(self, line: str, past_lines: list[str]) -> Score:
-        """
-        Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
+        """Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
         rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
         the score will be the number of rhyming words that can be found for it.
 
@@ -46,10 +45,7 @@ class RhymeMetric(Metric):
             valid_rhyme_opts = set(self.rhymer.get_rhyming_words(prev_rhyme_word))
             last_word = line.split()[-1].strip(string.punctuation)
 
-            if last_word in valid_rhyme_opts:
-                score = 1.0
-            else:
-                score = 0.0
+            score = 1.0 if last_word in valid_rhyme_opts else 0.0
 
         return self.add_score(score)
 

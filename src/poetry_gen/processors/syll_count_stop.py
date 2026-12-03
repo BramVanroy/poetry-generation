@@ -5,9 +5,7 @@ from poetry_gen.metrics import SyllableCountMetric
 
 
 class MaxSyllLineStopper(StoppingCriteria):
-    """
-    Stopping criteria for the rhyme model. Stops when the line has reached or exceeded the desired number of syllables.
-    """
+    """Stopping criteria for the rhyme model. Stops when the line has reached or exceeded the desired number of syllables."""
 
     def __init__(
         self,
@@ -19,8 +17,7 @@ class MaxSyllLineStopper(StoppingCriteria):
         *args,
         **kwargs,
     ):
-        """
-        Constructs the RhymeLineStopper StoppingCriteria.
+        """Constructs the RhymeLineStopper StoppingCriteria.
 
         :param tokenizer: pretrained tokenizer
         :param syllable_metric: metric to use for counting syllables
@@ -38,8 +35,7 @@ class MaxSyllLineStopper(StoppingCriteria):
         self.verbose = verbose
 
     def __call__(self, input_ids: torch.LongTensor, *args, **kwargs) -> bool:
-        """
-        Checks if the stopping criteria is met *for the whole batch*.
+        """Checks if the stopping criteria is met *for the whole batch*.
         This method checks if all sequences in the batch have reached or exceeded the desired number of syllables.
         Afterwards we can trim lines that are too long.
 

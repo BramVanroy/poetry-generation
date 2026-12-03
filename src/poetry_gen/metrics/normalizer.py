@@ -23,8 +23,7 @@ def group_scores(scores: list[Score]) -> dict[str, list[Score]]:
 
 
 class MinMaxNormalizer(Normalizer):
-    """
-    Normalizes scores per metric using min-max normalization (scales to [0, 1]).
+    """Normalizes scores per metric using min-max normalization (scales to [0, 1]).
 
     Intuition:
         - For each metric (e.g., syllable count, rhyme score), this normalizer finds the minimum and maximum score across all line candidates.
@@ -56,8 +55,7 @@ class MinMaxNormalizer(Normalizer):
 
 
 class ZScoreNormalizer(Normalizer):
-    """
-    Normalizes scores per metric using z-score normalization (mean=0, std=1).
+    """Normalizes scores per metric using z-score normalization (mean=0, std=1).
 
     Intuition:
         - For each metric, this normalizer centers the scores around 0 and scales them by their standard deviation.
@@ -78,10 +76,7 @@ class ZScoreNormalizer(Normalizer):
                 continue
 
             m = mean(values)
-            if len(values) > 1:
-                sd = stdev(values)
-            else:
-                sd = 0.0
+            sd = stdev(values) if len(values) > 1 else 0.0
 
             for s in group:
                 if s.value is None:
@@ -94,8 +89,7 @@ class ZScoreNormalizer(Normalizer):
 
 
 class RankNormalizer(Normalizer):
-    """
-    Normalizes scores per metric by ranking (scales to [0, 1] by rank).
+    """Normalizes scores per metric by ranking (scales to [0, 1] by rank).
 
     Intuition:
         - For each metric, this normalizer sorts all candidates by their score and assigns a normalized value based on their rank.

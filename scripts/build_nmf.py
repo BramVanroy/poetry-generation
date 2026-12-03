@@ -15,7 +15,6 @@ from tqdm import tqdm
 from transformers.pipelines.base import KeyDataset
 from typer import Argument, Option
 
-
 # L1 norm werkt beter
 # https://scikit-learn.org/stable/auto_examples/applications/plot_topics_extraction_with_nmf_lda.html
 
@@ -28,7 +27,7 @@ def main(
             " every line will be considered as a document."
         ),
     ],
-    dataset_config: Annotated[str, Option(help="Dataset config name, if applicable.")] = None,
+    dataset_config: Annotated[str | None, Option(help="Dataset config name, if applicable.")] = None,
     text_column: Annotated[str, Option(help="Column name to use from the dataset.")] = "text",
     do_lower: Annotated[bool, Option(help="Whether to lower-case the data.")] = False,
     vocab_size: Annotated[int, Option(help="Max. vocabulary size to retain.")] = 10_000,
@@ -51,7 +50,7 @@ def main(
     # Step 1: Preprocessing (remove HTML tags, punctuation, numbers, and stopwords)
     custom_filters = [strip_tags, strip_punctuation, strip_numeric, remove_stopwords]
     if do_lower:
-        custom_filters = [lambda x: x.lower()] + custom_filters
+        custom_filters = [lambda x: x.lower(), *custom_filters]
 
     def apply_filter(text: str):
         return {"processed_tokens": preprocess_string(text, custom_filters)}

@@ -20,8 +20,10 @@ class DefaultModel:
     def get_property_file(self, text_property: Literal["token", "pos", "dep", "lemma"]):
         try:
             return getattr(self, text_property)
-        except AttributeError:
-            raise ValueError(f"Text property must be one of 'token', 'pos', 'dep', or 'lemma'. {text_property} given.")
+        except AttributeError as err:
+            raise ValueError(
+                f"Text property must be one of 'token', 'pos', 'dep', or 'lemma'. {text_property} given."
+            ) from err
 
 
 SupportedLanguageType = Literal["nl"]
@@ -41,8 +43,7 @@ DEFAULT_KENLM_MODELS: dict[SupportedLanguageType, DefaultModel] = {
 
 @dataclass
 class NgramModel:
-    """
-    Loads a KenLM n-gram model from a file and provides methods to score and calculate perplexity of a text, tailored
+    """Loads a KenLM n-gram model from a file and provides methods to score and calculate perplexity of a text, tailored
     to language models that have been built with spaCy processing, e.g. LMs on POS tags. Make sure that the spaCy
     model tags are consistent with the tags used to build the LM.
 
@@ -81,14 +82,13 @@ class NgramModel:
                 self.nlp = spacy.load(self.spacy_model_name, disable=["parser", "ner"])
             else:
                 raise ValueError(
-                    f"'property' must be one of 'token', 'pos', 'dep', or 'lemma'." f" {self.text_property} given."
+                    f"'property' must be one of 'token', 'pos', 'dep', or 'lemma'. {self.text_property} given."
                 )
 
             self.property_attr = f"{self.text_property}_"
 
     def score(self, text: str, bos: bool = True, eos: bool = True, do_preprocess: bool = True) -> float:
-        """
-        Scores (log10) a text according to the language model. The text can be preprocessed before scoring according to
+        """Scores (log10) a text according to the language model. The text can be preprocessed before scoring according to
         the given text property and spaCy model.
 
         :param text: text (sentence) to score
@@ -103,8 +103,7 @@ class NgramModel:
         return self.model.score(text, bos=bos, eos=eos)
 
     def perplexity(self, text: str, do_preprocess: bool = True) -> float:
-        """
-        Calculates perplexity of a given text according to the language model. The text can be preprocessed before
+        """Calculates perplexity of a given text according to the language model. The text can be preprocessed before
         calculating according to the given text property and spaCy model.
 
         :param text: text (sentence) to score
@@ -133,10 +132,10 @@ class NgramModel:
     ):
         try:
             args = DEFAULT_KENLM_MODELS[language]
-        except KeyError:
+        except KeyError as err:
             raise KeyError(
                 f"Language '{language}' not supported for automatic creation. Supported languages: {DEFAULT_KENLM_MODELS.keys()}."
-            )
+            ) from err
 
         return cls(
             model_file=args.get_property_file(text_property),

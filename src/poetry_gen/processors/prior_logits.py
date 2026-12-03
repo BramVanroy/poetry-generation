@@ -14,8 +14,7 @@ class InfusePriorLogits(LogitsProcessor):
         entropy_threshold: float = 2.7,
         verbose: bool = False,
     ):
-        """
-        A logitsprocessor that infuses a given prior of the vocabulary into the logits when the entropy is
+        """A logitsprocessor that infuses a given prior of the vocabulary into the logits when the entropy is
         below a certain threshold.
 
         TODO: entropy_threshold is a hyperparameter that should be tuned for a given model
@@ -65,8 +64,7 @@ class InfusePriorLogits(LogitsProcessor):
         entropy_threshold: float = 2.7,
         verbose: bool = False,
     ):
-        """
-        Build an InfusePriorLogits processor from a Non-negative Matrix Factorization (NMF) file. This file must
+        """Build an InfusePriorLogits processor from a Non-negative Matrix Factorization (NMF) file. This file must
         contain the NMF matrix and the vocabulary used to build it.
 
         The topic is a word from the vocabulary for which the prior is to be infused. The prior will automatically
@@ -89,8 +87,8 @@ class InfusePriorLogits(LogitsProcessor):
         try:
             vocab = nmf_data["vocab"]
             nmf = torch.tensor(nmf_data["nmf"])
-        except KeyError:
-            raise KeyError("The NMF file does not contain the expected keys 'vocab' and 'nmf'.")
+        except KeyError as err:
+            raise KeyError("The NMF file does not contain the expected keys 'vocab' and 'nmf'.") from err
 
         if len(vocab) != nmf.size(0):
             raise ValueError(
@@ -100,8 +98,10 @@ class InfusePriorLogits(LogitsProcessor):
 
         try:
             word_idx = vocab.index(topic)
-        except ValueError:
-            raise ValueError(f"The topic '{topic}' is not in the vocabulary. Supported topics are: {', '.join(vocab)}")
+        except ValueError as err:
+            raise ValueError(
+                f"The topic '{topic}' is not in the vocabulary. Supported topics are: {', '.join(vocab)}"
+            ) from err
 
         # Get the prior for the topic, i.e. the column (topic) for which the given word (row) is most prominent
         topic_idx = nmf[word_idx].argmax().item()

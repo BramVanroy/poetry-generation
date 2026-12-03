@@ -1,43 +1,41 @@
-[build-system]
-requires = ["setuptools >= 64", "setuptools_scm>=8", "wheel"]
-build-backend = "setuptools.build_meta"
-
 [project]
-name = "poetry_gen"
+name = "poetry-gen"
 dynamic = ["version"]
-
+description = "Generating poetry with LLMs"
 authors = [
     {name = "Bram Vanroy", email = "bramvanroy@hotmail.com"},
 ]
 maintainers = [
     {name = "Bram Vanroy", email = "bramvanroy@hotmail.com"},
 ]
-description = "Generating poetry with LLMs"
 readme = "README.md"
 keywords = ["poetry", "computational creativity", "llm"]
-license = {file = "LICENSE"}
+# gensim 4.4.0 does not compile on Python 3.14.
+requires-python = ">=3.11,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering",
     "Topic :: Text Processing",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3 :: Only",
     "Operating System :: OS Independent",
-    "License :: OSI Approved :: Apache Software License"
 ]
-
-requires-python = ">=3.11"
 dependencies = [
     "accelerate>=0.26",
     "bitsandbytes>=0.42",
     "datasets>=2.16,<3",
     "gensim>=4.3,<5",
     "hf_transfer",
+    "huggingface-hub>=0.36,<1",
     "kenlm==0.2.0",
     "pandas>=2,<3",
     "phyme==0.0.9",
+    "safetensors>=0.7,<1",
     "spacy>=3.7,<4",
     "torch>=2,<3",
     "tqdm",
@@ -51,55 +49,88 @@ dependencies = [
 ]
 
 [project.urls]
-homepage = "https://github.com/BramVanroy/poetry-generation"
-documentation = "https://github.com/BramVanroy/poetry-generation"
-repository = "https://github.com/BramVanroy/poetry-generation.git"
+Homepage = "https://github.com/BramVanroy/poetry-generation"
+Repository = "https://github.com/BramVanroy/poetry-generation"
+Issues = "https://github.com/BramVanroy/poetry-generation/issues"
+Changelog = "https://github.com/BramVanroy/poetry-generation/blob/main/CHANGELOG.md"
 
-[project.optional-dependencies]
-dev = ["ruff", "pytest", "pytest-lazy-fixture"]
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
+build-backend = "hatchling.build"
 
-# TOOLS
-[tool.setuptools]
-include-package-data = true
-license-files = ['LICEN[CS]E*']
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/poetry_gen"]
 
-[tool.setuptools_scm]
-version_file = "src/poetry_gen/version.py"
+[tool.uv.extra-build-variables]
+# The kenlm build downloads CMake 4 or newer, which rejects its old CMakeLists.txt.
+kenlm = { CMAKE_POLICY_VERSION_MINIMUM = "3.5" }
+
+[dependency-groups]
+docs = [
+    "mkdocs-autorefs>=1.4.4,<2",
+    "mkdocs-material>=9.7.7,<10",
+    "mkdocstrings[python]>=1.0.8,<2",
+]
+dev = [
+    {include-group = "docs"},
+    "pre-commit>=4.7,<5",
+    "pytest>=9.1,<10",
+    "pytest-cov>=7.1,<8",
+    "ruff>=0.17.1,<0.18",
+]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests", "src"]
+addopts = ["--doctest-modules", "--import-mode=importlib"]
+strict = true
+
+[tool.coverage.run]
+source_pkgs = ["poetry_gen"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+]
 
 [tool.ruff]
 line-length = 119
 
 [tool.ruff.lint]
-# Never enforce `E501` (line length violations).
-ignore = ["C901", "E501", "E741", "F402", "F823" ]
-select = ["C", "E", "F", "I", "W"]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # Pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "RUF", # Ruff-native rules
+    "D",   # pydocstyle
+]
+# E501: line length is handled by `ruff format`; long strings/URLs are fine.
+# D1, D205, D415: docstrings are optional and their summary can span several lines.
+ignore = ["E501", "D1", "D205", "D415"]
 
-# Ignore import violations in all `__init__.py` files.
-[tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["E402", "F401", "F403", "F811"]
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.isort]
-lines-after-imports = 2
 known-first-party = ["poetry_gen"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+"scripts/**" = ["D"]
+"__init__.py" = ["F401"]
+
 [tool.ruff.format]
-# Like Black, use double quotes for strings.
-quote-style = "double"
-
-# Like Black, indent with spaces, rather than tabs.
-indent-style = "space"
-
-# Like Black, respect magic trailing commas.
-skip-magic-trailing-comma = false
-
-# Like Black, automatically detect the appropriate line ending.
-line-ending = "auto"
-
-[tool.pytest.ini_options]
-filterwarnings = [
-    "ignore::DeprecationWarning:tensorflow.*:",
-]
-testpaths = ["tests"]
+docstring-code-format = true

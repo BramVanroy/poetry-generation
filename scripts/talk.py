@@ -6,12 +6,8 @@ import typer
 from transformers import pipeline
 from typer import Argument, Option
 
-
 # Check if flash_attn is available
-if importlib.util.find_spec("flash_attn"):
-    FLASH_ATTN_AVAILABLE = True
-else:
-    FLASH_ATTN_AVAILABLE = False
+FLASH_ATTN_AVAILABLE = bool(importlib.util.find_spec("flash_attn"))
 
 
 def main(
@@ -35,9 +31,9 @@ def main(
 
     try:
         torch_dtype = getattr(torch, torch_dtype)
-    except AttributeError:
+    except AttributeError as err:
         if torch_dtype != "auto":
-            raise ValueError("'torch_dtype' must be auto or importable from torch as a data type.")
+            raise ValueError("'torch_dtype' must be auto or importable from torch as a data type.") from err
 
     model_kwargs = {
         "load_in_8bit": load_in_8bit,

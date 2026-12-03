@@ -10,7 +10,6 @@ from tqdm import trange
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.utils import auto_batch_size_reduction
 
-
 warnings.filterwarnings("ignore", category=UserWarning)
 
 

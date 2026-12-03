@@ -50,7 +50,7 @@ class LineNLLMetric(Metric):
             batch_logits, batch_labels = self._encode(batch)
             batch_mask = batch_labels != self.pad_token_id
 
-            for logits, labels, mask in zip(batch_logits, batch_labels, batch_mask):
+            for logits, labels, mask in zip(batch_logits, batch_labels, batch_mask, strict=False):
                 # Shift so that tokens < n predict n
                 shift_logits = logits[:-1, :].contiguous()
                 shift_labels = labels[1:].contiguous()
@@ -104,7 +104,8 @@ class LinePPLMetric(LineNLLMetric):
 @dataclass
 class PoemPPLMetric(LinePPLMetric):
     """Calculate the perplexity of a poem using a given language model. Identical to LinePPLMetric except for the name
-    and return key, and requires_full_poem=True."""
+    and return key, and requires_full_poem=True.
+    """
 
     name: ClassVar[str] = "Poem Avg. Token Perplexity"
     return_key: ClassVar[str] = "poem_ppl"

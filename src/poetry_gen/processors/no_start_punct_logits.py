@@ -13,7 +13,8 @@ class NoStartPunctLogits(LogitsProcessor):
         *args,
         **kwargs,
     ):
-        """
+        """Initialize the processor.
+
         :param tokenizer: pretrained tokenizer
         :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
         :param rhyme_every: number of syllables after which to stop
@@ -32,8 +33,8 @@ class NoStartPunctLogits(LogitsProcessor):
                     if token.lstrip(self.prefix_space).startswith(tuple(string.punctuation))
                 ]
             )
-        except Exception:
-            raise ValueError("Currently only GPT2-like tokenizers are supported that have a vocab attribute")
+        except Exception as err:
+            raise ValueError("Currently only GPT2-like tokenizers are supported that have a vocab attribute") from err
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor):
         # If this is the first token that is being generated after the prompt, make sure that we won't generate

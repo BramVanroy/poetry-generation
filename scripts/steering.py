@@ -6,6 +6,7 @@ References:
 - Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2: https://arxiv.org/abs/2408.05147
 - Scaling and evaluating sparse autoencoders: https://arxiv.org/abs/2406.04093
 """
+
 import functools
 
 import safetensors
@@ -69,7 +70,7 @@ def generate_with_sae_steering(
     temperature: float = 0.7,  # Currently only greedy implemented
     repetition_penalty: float = 1.1,
     # TODO: make a dict of common architectures so this can be "auto"?
-    model_layers_key: str = "transformer.h",  # gpt2 default; change for other models 
+    model_layers_key: str = "transformer.h",  # gpt2 default; change for other models
     layer_output_key: str = "mlp.c_proj",  # gpt2 default
 ):
     """
@@ -86,32 +87,37 @@ def generate_with_sae_steering(
     # NNsight pattern: generate() then invoke(prompt) to run, then invoke() to collect output.
     # Use tracer.all() to apply the intervention at each generation step.
     with llm.generate(**gen_kwargs) as tracer:
-        with tracer.invoke(input_ids):
+        # nnsight fails when these two contexts are merged into one `with` statement.
+        with tracer.invoke(input_ids):  # noqa: SIM117
             with tracer.all():
                 for sc in steering_components:
                     layer = sc["layer"]
                     try:
                         model_layers = rgetattr(tracer.model, model_layers_key)
-                    except AttributeError:
-                        raise ValueError(f"Invalid model_layers_key '{model_layers_key}' in model {llm._model}")
+                    except AttributeError as err:
+                        raise ValueError(
+                            f"Invalid model_layers_key '{model_layers_key}' in model {llm._model}"
+                        ) from err
                     try:
                         target_module = rgetattr(model_layers[layer], layer_output_key)
-                    except AttributeError:
+                    except AttributeError as err:
                         raise ValueError(
                             f"Invalid layer_output_key '{layer_output_key}' in layer {layer}: {model_layers[layer]}"
-                        )
+                        ) from err
 
                     try:
                         # This is the output for the new token that is being generated, so shape [1, 1, hidden_dim]
                         resid = target_module.output  # [1, 1, hidden_dim]: activations at the target layer
-                    except AttributeError:
-                        raise ValueError(f"Target module at layer {layer} does not have 'output' attribute.")
+                    except AttributeError as err:
+                        raise ValueError(f"Target module at layer {layer} does not have 'output' attribute.") from err
 
                     print(resid.size())
                     strength = float(sc["strength"])
-                    v = sc["vector"].to(llm._model.device, dtype=tracer.model.dtype)  # [hidden_dim]: the SAE feature direction
+                    # [hidden_dim]: the SAE feature direction
+                    v = sc["vector"].to(llm._model.device, dtype=tracer.model.dtype)
 
-                    v_exp = v.view(1, 1, -1).expand_as(resid)  # [1, 1, hidden_dim]: steering vector broadcasted to match activations
+                    # [1, 1, hidden_dim]: steering vector broadcasted to match activations
+                    v_exp = v.view(1, 1, -1).expand_as(resid)
                     resid += strength * v_exp
 
         with tracer.invoke():

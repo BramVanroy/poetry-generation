@@ -146,19 +146,18 @@ class RhymeBiasLogitsProcessor(LogitsProcessor):
                     for k in range(1, len(rhyme_token_id_seq)):
                         prefix_to_match = rhyme_token_id_seq[:k]
 
-                        if len(actual_token_ids) >= k:
-                            if torch.equal(
-                                actual_token_ids[-k:], torch.tensor(prefix_to_match, device=actual_token_ids.device)
-                            ):
-                                next_token_in_rhyme_seq = rhyme_token_id_seq[k]
-                                bias_mask_for_item[next_token_in_rhyme_seq] = True
-                                bias_applied_flag = True
-                                if self.verbose:
-                                    decoded_prefix = self.tokenizer.decode(prefix_to_match)
-                                    decoded_next = self.tokenizer.decode([next_token_in_rhyme_seq])
-                                    print(
-                                        f"[RhymeBias] Batch {i}, Matched prefix '{decoded_prefix}', biasing next token '{decoded_next}' ({next_token_in_rhyme_seq})"
-                                    )
+                        if len(actual_token_ids) >= k and torch.equal(
+                            actual_token_ids[-k:], torch.tensor(prefix_to_match, device=actual_token_ids.device)
+                        ):
+                            next_token_in_rhyme_seq = rhyme_token_id_seq[k]
+                            bias_mask_for_item[next_token_in_rhyme_seq] = True
+                            bias_applied_flag = True
+                            if self.verbose:
+                                decoded_prefix = self.tokenizer.decode(prefix_to_match)
+                                decoded_next = self.tokenizer.decode([next_token_in_rhyme_seq])
+                                print(
+                                    f"[RhymeBias] Batch {i}, Matched prefix '{decoded_prefix}', biasing next token '{decoded_next}' ({next_token_in_rhyme_seq})"
+                                )
 
             if torch.any(bias_mask_for_item):  # Check if any bias is to be applied for this item
                 scores[i] += bias_mask_for_item * self.strength

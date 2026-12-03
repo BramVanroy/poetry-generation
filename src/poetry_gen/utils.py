@@ -11,8 +11,7 @@ class PromptLengthClassification(StrEnum):
 
 
 def naive_count_syllables(text: str) -> tuple[int, int]:
-    """
-    Estimates the minimum and maximum number of syllables in a word.
+    """Estimates the minimum and maximum number of syllables in a word.
 
     Parameters:
     - text (str): The text to analyze. Will be split on white-space and individual tokens will be analyzed.
@@ -62,8 +61,7 @@ def naive_count_syllables(text: str) -> tuple[int, int]:
 
 
 def auto_batch_size_reduction(method):
-    """
-    Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
+    """Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
     batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
     batch size and will instead immediately raise the OutOfMemoryError.
     """

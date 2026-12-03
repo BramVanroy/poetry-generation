@@ -14,7 +14,7 @@ class MetricCombinator:
         self.score_aggregator: Aggregator | None = score_aggregator
         self.score_normalizer: dict[str, Normalizer] | Normalizer | None = score_normalizer
 
-    def score(self, line: str, past_lines: None | list[str] = None) -> list[Score] | float:
+    def score(self, line: str, past_lines: list[str] | None = None) -> list[Score] | float:
         """Score a single text using the metrics in the combinator.
         :param line: a given text
         :param past_lines: optional past lines in the poem
@@ -25,7 +25,7 @@ class MetricCombinator:
     def batch_score(
         self,
         lines: list[str],
-        past_lines: None | list[str] = None,
+        past_lines: list[str] | None = None,
     ) -> list[list[Score]] | list[float]:
         """Score a batch of texts using the metrics in the combinator.
         :param lines: a list of lines
@@ -71,8 +71,10 @@ class MetricCombinator:
                 elif isinstance(self.score_normalizer, dict):
                     try:
                         normalizer = self.score_normalizer[metric_name]
-                    except KeyError:
-                        raise KeyError(f"Normalizer for metric '{metric_name}' not found in the provided normalizers.")
+                    except KeyError as err:
+                        raise KeyError(
+                            f"Normalizer for metric '{metric_name}' not found in the provided normalizers."
+                        ) from err
                 else:
                     raise TypeError("score_normalizer must be a Normalizer instance or a dictionary of Normalizers.")
 

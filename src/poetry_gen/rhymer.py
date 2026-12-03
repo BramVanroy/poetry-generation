@@ -1,3 +1,4 @@
+import contextlib
 import pickle
 import re
 import string
@@ -34,8 +35,7 @@ class Rhymer:
         ] = "perfect",
         num_syllables: int | None = None,
     ) -> list[str]:
-        """
-        Get words that rhyme with the given word according to a specific rhyme type.
+        """Get words that rhyme with the given word according to a specific rhyme type.
         :param word: word to rhyme with
         :return:
         """
@@ -87,15 +87,11 @@ class Rhymer:
         rhyming_words = []
         if self.custom_word2rhyme and word in self.custom_word2rhyme:
             rhyme = self.custom_word2rhyme[word][-1]
-            try:
+            with contextlib.suppress(KeyError):
                 rhyming_words = self.custom_rhyme2words[rhyme]
-            except KeyError:
-                pass
 
-        try:
+        with contextlib.suppress(KeyError):
             rhyming_words.extend(self._phyme_get_rhyming_words(word, phyme_rhyme_type, phyme_num_syllables))
-        except KeyError:
-            pass
 
         rhyming_words = [word.strip(string.punctuation) for word in rhyming_words]
         if include_input_word:

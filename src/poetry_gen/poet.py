@@ -25,8 +25,7 @@ from poetry_gen.utils import auto_batch_size_reduction, naive_count_syllables
 
 @dataclass
 class Poet:
-    """
-    `Poet` class that can generate poems based on a given prompt. It generates lines based on a given model and
+    """`Poet` class that can generate poems based on a given prompt. It generates lines based on a given model and
     tokenizer, and scores them based on the rhyme scheme, syllable count, and perplexity. It can generate multiple
     candidates for each line and select the best one based on the scores. It can also try to avoid repeating the same
     rhyme word for a letter.
@@ -89,7 +88,7 @@ class Poet:
         self.model.eval()
         if self.use_torch_compile:
             try:
-                self.model = torch.compile(self.model)  # noqa
+                self.model = torch.compile(self.model)
                 if self.verbose:
                     print("Compiled the model with torch.compile!")
             except RuntimeError:  # Not supported on Windows
@@ -129,8 +128,7 @@ class Poet:
         only_return_generation: bool = True,
         **gen_kwargs,
     ) -> list[str]:
-        """
-        Generate a line from a prompt.
+        """Generate a line from a prompt.
 
         :param prompt: initial text that serves as a prompt
         :param only_return_generation: whether to only return the generations
@@ -191,10 +189,7 @@ class Poet:
                 pad_token_id=self.tokenizer.eos_token_id,
                 **gen_kwargs,
             )
-            if only_return_generation:
-                generated_tokens = generated[:, encoded.input_ids.shape[-1] :]
-            else:
-                generated_tokens = generated
+            generated_tokens = generated[:, encoded.input_ids.shape[-1] :] if only_return_generation else generated
 
             generated_lines = self.tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
 
@@ -218,8 +213,7 @@ class Poet:
         return lines
 
     def _verify_init_prompt(self, prompt: str) -> int:
-        """
-        Verify the initial prompt by making sure it is not longer than 'line_lengths'. It returns whether the prompt
+        """Verify the initial prompt by making sure it is not longer than 'line_lengths'. It returns whether the prompt
         has the perfect size or not (same number of syllables as 'line_lengths'). This can then be used to determine
         whether the line should be completed or that we can start generating the next line.
 
@@ -246,11 +240,11 @@ class Poet:
 
         if self.verbose:
             print(f"Scores for line {line_idx}:")
-            for line, score in zip(line_candidates, scores):
+            for line, score in zip(line_candidates, scores, strict=False):
                 print(f"  - '{line}': {score}")
 
         higher_is_better = self.combined_metrics.score_aggregator.consider_higher_better
-        cand_scores = zip(line_candidates, scores)
+        cand_scores = zip(line_candidates, scores, strict=False)
         cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
 
         best_line = cand_scores[0][0]
@@ -273,8 +267,7 @@ class Poet:
         topic: str | None = None,
         **gen_kwargs,
     ) -> Poem:
-        """
-        Generate a poem from a prompt. The way to do this is to generate line by line in a poem and score each generated
+        """Generate a poem from a prompt. The way to do this is to generate line by line in a poem and score each generated
         line. Then, we can use the scores to select the best line for each position in the poem, or select the best
         scoring line and continue from there. This is similar to beam search. Scores are assigned based on whether
         a line rhymes correctly according to the rhyme scheme, whether it has the correct number of syllables, and

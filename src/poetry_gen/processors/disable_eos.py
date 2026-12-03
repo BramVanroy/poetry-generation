@@ -9,7 +9,8 @@ class DisableEosLogits(LogitsProcessor):
         *args,
         **kwargs,
     ):
-        """
+        """Initialize the processor.
+
         :param tokenizer: pretrained tokenizer
         :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
         :param rhyme_every: number of syllables after which to stop

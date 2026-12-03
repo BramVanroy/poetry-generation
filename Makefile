@@ -1,15 +1,19 @@
+.PHONY: quality style test docs
+
+# Lint and format checks (no changes made).
 quality:
-	ruff check src/poetry_gen scripts/
-	ruff format --check src/poetry_gen scripts/
+	uv run ruff check .
+	uv run ruff format --check .
 
+# Auto-fix lint violations and reformat.
 style:
-	ruff check src/poetry_gen scripts/ --fix
-	ruff format src/poetry_gen scripts/
+	uv run ruff check --fix .
+	uv run ruff format .
 
-style-unsafe:
-	ruff check src/poetry_gen scripts/ --fix --unsafe-fixes
-	ruff format src/poetry_gen scripts/
-
-# Run tests
+# Run tests and doctests with coverage.
 test:
-	pytest
+	uv run pytest --cov --cov-report=term-missing
+
+# Live-reloading preview of the documentation.
+docs:
+	uv run mkdocs serve

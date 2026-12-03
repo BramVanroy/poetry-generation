@@ -1,5 +1,5 @@
 import string
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -9,7 +9,7 @@ from tqdm import tqdm
 from typer import Argument, Option
 
 
-class TextProperty(str, Enum):
+class TextProperty(StrEnum):
     token = "token"
     pos = "pos"
     dep = "dep"
@@ -27,20 +27,20 @@ def main(
         ),
     ],
     text_properties: Annotated[
-        list[TextProperty], Option("-p", "--text-properties", help="Text properties to extract from the dataset")
-    ] = [TextProperty.token],
+        list[TextProperty] | None,
+        Option("-p", "--text-properties", help="Text properties to extract from the dataset"),
+    ] = None,
     spacy_model: Annotated[str, Option(help="Spacy model to use for tokenization")] = "en_core_web_sm",
     num_workers: Annotated[int, Option(help="Number of workers to use for processing")] = 1,
     batch_size: Annotated[int, Option(help="Batch size for processing input lines")] = 1000,
 ):
+    if text_properties is None:
+        text_properties = [TextProperty.token]
     pfin = Path(input_path).resolve()
     text_properties = text_properties if isinstance(text_properties, list) else [text_properties]
     text_properties = [t.value if isinstance(t, TextProperty) else t for t in text_properties]
 
-    if pfin.is_dir():
-        files = list(pfin.glob("*"))
-    else:
-        files = [pfin]
+    files = list(pfin.glob("*")) if pfin.is_dir() else [pfin]
 
     # A line generator that excludes lines that are too short or contain only digits, spaces or punctuation
     all_lines = (
@@ -63,7 +63,7 @@ def main(
         for sent in doc.sents:
             for prop in text_properties:
                 if prop == "token":
-                    fhs[prop].write(" ".join([getattr(t, "text") for t in sent]) + "\n")
+                    fhs[prop].write(" ".join([t.text for t in sent]) + "\n")
                 else:
                     fhs[prop].write(" ".join([getattr(t, f"{prop}_") for t in sent]) + "\n")
 
