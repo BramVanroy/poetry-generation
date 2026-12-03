@@ -88,7 +88,7 @@ class Rhymer:
         if self.custom_word2rhyme and word in self.custom_word2rhyme:
             rhyme = self.custom_word2rhyme[word][-1]
             with contextlib.suppress(KeyError):
-                rhyming_words = self.custom_rhyme2words[rhyme]
+                rhyming_words = list(self.custom_rhyme2words[rhyme])
 
         with contextlib.suppress(KeyError):
             rhyming_words.extend(self._phyme_get_rhyming_words(word, phyme_rhyme_type, phyme_num_syllables))

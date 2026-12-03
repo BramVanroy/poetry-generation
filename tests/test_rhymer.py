@@ -83,3 +83,15 @@ def test_get_farm_rhymes_with_custom():
         "unarm",
         "underarm",
     }
+
+
+def test_get_rhyming_words_does_not_change_custom_data():
+    rhymer = Rhymer()
+    rhymer.custom_word2rhyme = {"farm": ("arm",)}
+    rhymer.custom_rhyme2words = {"arm": ["madame"]}
+
+    first = rhymer.get_rhyming_words("farm")
+
+    assert rhymer.custom_word2rhyme == {"farm": ("arm",)}
+    assert rhymer.custom_rhyme2words == {"arm": ["madame"]}
+    assert rhymer.get_rhyming_words("farm") == first
