@@ -39,7 +39,7 @@ class Aggregator(ABC):
             The updated scores.
 
         Raises:
-            ValueError: If `na_handling` is "raise" and a score is None, or if no scores are left.
+            ValueError: If a score is None and `na_handling` is "raise" or unknown, or if no scores are left.
         """
         new_scores = []
         for score in scores:
@@ -47,7 +47,7 @@ class Aggregator(ABC):
             if val is None:
                 if self.na_handling == "raise":
                     raise ValueError(f"Score value is None: {score}")
-                elif self.na_handling == "ignore":
+                elif self.na_handling == "remove":
                     continue
                 elif self.na_handling == "replace":
                     score_props = asdict(score)
@@ -57,6 +57,8 @@ class Aggregator(ABC):
                         score_props["value"] = self.fillna
                     new_score = Score(**score_props)
                     new_scores.append(new_score)
+                else:
+                    raise ValueError(f"na_handling must be 'remove', 'replace' or 'raise', got {self.na_handling!r}")
             else:
                 new_scores.append(score)
 

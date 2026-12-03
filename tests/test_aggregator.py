@@ -38,3 +38,13 @@ def test_missing_score_gets_the_fill_value(higher_is_better: bool):
 def test_no_flip_when_lower_is_considered_better():
     aggregator = MeanAggregator(use_norm_scores=True, mean_type="arithmetic", consider_higher_better=False)
     assert aggregator([Score("nll", 4.0, False, norm_value=1.0)]) == 1.0
+
+
+def test_remove_drops_missing_scores():
+    aggregator = MeanAggregator(na_handling="remove", mean_type="arithmetic")
+    assert aggregator([Score("rhyme", None, True), Score("syllables", 1.0, True)]) == 1.0
+
+
+def test_unknown_na_handling_raises():
+    with pytest.raises(ValueError, match="na_handling"):
+        MeanAggregator(na_handling="ignore")([Score("rhyme", None, True)])
