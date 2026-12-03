@@ -92,7 +92,7 @@ def main(
         PoemNLLMetric.name: 0.1,
         RhymeMetric.name: 0.4,
         "last_line_semantic_similarity": 0.15,
-        "first_line_semantic_similarity": 0.15,
+        "full_semantic_similarity": 0.15,
         SyllableCountMetric.name: 0.3,
     }
 
