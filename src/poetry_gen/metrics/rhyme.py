@@ -25,9 +25,12 @@ class RhymeMetric(Metric):
         rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
         the score will be the number of rhyming words that can be found for it.
 
-        :param line: the line to calculate the rhyme score of
-        :param past_lines: the best lines of the poem so far
-        :return: the rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary
+        Args:
+            line: The line to calculate the rhyme score of.
+            past_lines: The best lines of the poem so far.
+
+        Returns:
+            The rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary.
         """
         if not past_lines:
             return None

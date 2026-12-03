@@ -16,9 +16,13 @@ class MetricCombinator:
 
     def score(self, line: str, past_lines: list[str] | None = None) -> list[Score] | float:
         """Score a single text using the metrics in the combinator.
-        :param line: a given text
-        :param past_lines: optional past lines in the poem
-        :return: either a list of Score items (one for each metric), or a single float score if an aggregator is provided
+
+        Args:
+            line: A given text.
+            past_lines: Optional past lines in the poem.
+
+        Returns:
+            Either a list of Score items (one for each metric), or a single float score if an aggregator is provided.
         """
         return self.batch_score([line], past_lines=past_lines)[0]
 
@@ -28,10 +32,18 @@ class MetricCombinator:
         past_lines: list[str] | None = None,
     ) -> list[list[Score]] | list[float]:
         """Score a batch of texts using the metrics in the combinator.
-        :param lines: a list of lines
-        :param past_lines: optional past lines in the poem
-        :return: either a list (one for each text) of lists of Score items (one for each metric), or a list of float
-         scores if an aggregator is provided (one for each text)
+
+        Args:
+            lines: A list of lines.
+            past_lines: Optional past lines in the poem.
+
+        Returns:
+            Either a list (one for each text) of lists of Score items (one for each metric), or a list of float
+            scores if an aggregator is provided (one for each text).
+
+        Raises:
+            KeyError: If `score_normalizer` is a dict that lacks an entry for one of the metrics.
+            TypeError: If `score_normalizer` is neither a Normalizer nor a dict.
         """
         if past_lines:
             poem_so_far = "\n".join(past_lines)
