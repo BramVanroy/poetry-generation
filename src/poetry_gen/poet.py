@@ -78,7 +78,7 @@ class Poet:
 
         if isinstance(self.model_or_model_name, str):
             self.model = AutoModelForCausalLM.from_pretrained(
-                self.model_name, device_map=self.device_map, **self.model_init_kwargs
+                self.model_or_model_name, device_map=self.device_map, **self.model_init_kwargs
             )
         elif isinstance(self.model_or_model_name, PreTrainedModel):
             self.model = self.model_or_model_name
@@ -99,7 +99,7 @@ class Poet:
             self.tokenizer = AutoTokenizer.from_pretrained(
                 self.model.config._name_or_path, **self.tokenizer_init_kwargs
             )
-        if not self.tokenizer.pad_token_id:
+        if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.scheme2words = {letter: set() for letter in self.rhyme_scheme}
         self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
