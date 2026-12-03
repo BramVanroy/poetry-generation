@@ -5,16 +5,30 @@ from poetry_gen.metrics.base import Score
 
 
 class Normalizer(ABC):
-    """Abstract base class for normalizing scores per metric across candidates."""
+    """Base class that normalizes the scores of each metric across candidates."""
 
     @abstractmethod
     def __call__(self, scores: list[Score]) -> list[Score]:
-        """Normalize a list of Score objects (per metric), storing the result in norm_value."""
+        """Normalize the scores per metric and store the result in `norm_value`.
+
+        Args:
+            scores: Scores of the candidates.
+
+        Returns:
+            The same scores, with `norm_value` filled in where `value` is not None.
+        """
         raise NotImplementedError
 
 
 def group_scores(scores: list[Score]) -> dict[str, list[Score]]:
-    """Group scores by metric name or custom name."""
+    """Group scores by the custom name of the metric, or else by its name.
+
+    Args:
+        scores: The scores to group.
+
+    Returns:
+        The scores per metric.
+    """
     metric_groups: dict[str, list[Score]] = {}
     for score in scores:
         key = score.custom_name if score.custom_name else score.name
@@ -23,16 +37,8 @@ def group_scores(scores: list[Score]) -> dict[str, list[Score]]:
 
 
 class MinMaxNormalizer(Normalizer):
-    """Normalizes scores per metric using min-max normalization (scales to [0, 1]).
-
-    Intuition:
-        - For each metric (e.g., syllable count, rhyme score), this normalizer finds the minimum and maximum score across all line candidates.
-        - Each score is then scaled so that the lowest value becomes 0 and the highest becomes 1, with all others proportionally in between.
-        - This ensures all metrics contribute equally to aggregation, regardless of their original scale.
-
-    Math:
-        norm_value = (value - min) / (max - min)
-        where min and max are the minimum and maximum values for that metric across all candidates.
+    """Scales the scores of each metric to [0, 1] with (value - min) / (max - min). For example, 2, 3 and 6 become
+    0.0, 0.25 and 1.0. If all values are equal, they become 1.0.
     """
 
     def __call__(self, scores: list[Score]) -> list[Score]:
@@ -55,16 +61,8 @@ class MinMaxNormalizer(Normalizer):
 
 
 class ZScoreNormalizer(Normalizer):
-    """Normalizes scores per metric using z-score normalization (mean=0, std=1).
-
-    Intuition:
-        - For each metric, this normalizer centers the scores around 0 and scales them by their standard deviation.
-        - A normalized score tells you how many standard deviations a candidate is from the mean for that metric.
-        - Useful when you want to compare how 'unusual' a candidate's score is relative to others, regardless of the metric's original range.
-
-    Math:
-        norm_value = (value - mean) / std
-        where mean and std are the mean and standard deviation for that metric across all candidates.
+    """Scales the scores of each metric to mean 0 and standard deviation 1 with (value - mean) / std. For example,
+    1, 2 and 3 become -1.0, 0.0 and 1.0. If all values are equal, they become 0.0.
     """
 
     def __call__(self, scores: list[Score]) -> list[Score]:
@@ -89,17 +87,8 @@ class ZScoreNormalizer(Normalizer):
 
 
 class RankNormalizer(Normalizer):
-    """Normalizes scores per metric by ranking (scales to [0, 1] by rank).
-
-    Intuition:
-        - For each metric, this normalizer sorts all candidates by their score and assigns a normalized value based on their rank.
-        - The lowest score gets 0, the highest gets 1, and others are evenly spaced in between (ranked).
-        - This is robust to outliers and ignores the actual magnitude of differences, focusing only on the order of candidates.
-        - Useful when you care about which candidate is best/worst for a metric, not by how much.
-
-    Math:
-        norm_value = rank / (n - 1)
-        where rank is the position in the sorted list (starting from 0), and n is the number of valid scores for that metric.
+    """Replaces the scores of each metric by rank / (n - 1), where rank 0 is the lowest of n values. For example,
+    2, 100 and 3 become 0.0, 1.0 and 0.5. Only the order matters, so outliers have no extra effect.
     """
 
     def __call__(self, scores: list[Score]) -> list[Score]:

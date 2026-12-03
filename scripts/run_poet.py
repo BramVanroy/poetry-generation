@@ -88,12 +88,12 @@ def main(
 
     # Define metric weights
     metric_weights = {
-        "line_perplexity": 0.2,
-        "poem_perplexity": 0.1,
-        "rhyme": 0.4,
+        LineNLLMetric.name: 0.2,
+        PoemNLLMetric.name: 0.1,
+        RhymeMetric.name: 0.4,
         "last_line_semantic_similarity": 0.15,
         "first_line_semantic_similarity": 0.15,
-        "syllable_count": 0.3,
+        SyllableCountMetric.name: 0.3,
     }
 
     metrics = MetricCombinator(

@@ -25,27 +25,29 @@ from poetry_gen.utils import auto_batch_size_reduction, naive_count_syllables
 
 @dataclass
 class Poet:
-    """`Poet` class that can generate poems based on a given prompt. It generates lines based on a given model and
-    tokenizer, and scores them based on the rhyme scheme, syllable count, and perplexity. It can generate multiple
-    candidates for each line and select the best one based on the scores. It can also try to avoid repeating the same
-    rhyme word for a letter.
+    """Generates poems line by line. For each line it generates multiple candidates with a language model, scores
+    them with the combined metrics and picks the best one.
 
-    :param model_name: the model name to use
-    :param rhymer: the rhymer object to use, which contains word-level information about rhymes
-    :param rhyme_every: the number of syllables after which a rhyme should occur
-    :param rhyme_scheme: the rhyme scheme to use, in the form of letters, e.g. "AABB"
-    :param num_candidates: the number of candidates to generate for each line. Higher values take more time but
-    increase the chance of finding a good line.
-    :param batch_size: the initial batch size to use for generation and perplexity calculations. This will automatically
-    be reduced (divided by two) if 'auto_reduce_batch_size is enabled and an OutOfMemoryError is raised in CUDA.
-    :param all_rhmyme_candidates: whether to consider all the rhyme candidates that the Rhymer suggests for a given
-    word, or only pick a random selection. Picking a random candidate is faster but will likely lead to worse results.
-    :param device_map: the device (map) to use for the model. If 'auto', it will automatically use all available GPUs.
-    :param use_torch_compile: whether to use torch.compile to compile the model. This can speed up the model but is not
-    supported on all platforms and models.
-    :param auto_reduce_batch_size: whether to automatically reduce the batch size if an OutOfMemoryError is raised in
-    CUDA. If False, it will immediately raise the error.
-    :param verbose: whether to print progress information
+    Args:
+        model_or_model_name: Model to use, or the name or path of the model to load.
+        rhymer: Rhymer that finds rhyming words for the last word of a line.
+        combined_metrics: Metrics that score the candidates. Must have a `score_aggregator`.
+        tokenizer: Tokenizer to use. If None, the tokenizer of the model is loaded.
+        line_lengths: Number of syllables per line, as one number for all lines or as a list with one number per
+            line.
+        rhyme_scheme: Rhyme scheme with one letter per line, e.g. "AABB".
+        num_candidates: Number of candidates per line. A higher value takes more time but gives a better chance of
+            a good line.
+        batch_size: Initial batch size for generation.
+        nmf_file: File with the NMF data. Required if a poem is generated with a topic.
+        max_rhmyme_candidates: Not used at the moment.
+        device_map: Device map for loading the model. Only used if a model name is given.
+        use_torch_compile: Whether to compile the model with torch.compile.
+        auto_reduce_batch_size: Whether to reduce the batch size automatically after a CUDA out-of-memory error.
+        language: Language code for counting syllables, e.g. "en_US".
+        verbose: Whether to print progress information.
+        model_init_kwargs: Keyword arguments for loading the model.
+        tokenizer_init_kwargs: Keyword arguments for loading the tokenizer.
     """
 
     model_or_model_name: str | PreTrainedModel
@@ -78,7 +80,7 @@ class Poet:
 
         if isinstance(self.model_or_model_name, str):
             self.model = AutoModelForCausalLM.from_pretrained(
-                self.model_name, device_map=self.device_map, **self.model_init_kwargs
+                self.model_or_model_name, device_map=self.device_map, **self.model_init_kwargs
             )
         elif isinstance(self.model_or_model_name, PreTrainedModel):
             self.model = self.model_or_model_name
@@ -99,7 +101,7 @@ class Poet:
             self.tokenizer = AutoTokenizer.from_pretrained(
                 self.model.config._name_or_path, **self.tokenizer_init_kwargs
             )
-        if not self.tokenizer.pad_token_id:
+        if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.scheme2words = {letter: set() for letter in self.rhyme_scheme}
         self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
@@ -128,12 +130,21 @@ class Poet:
         only_return_generation: bool = True,
         **gen_kwargs,
     ) -> list[str]:
-        """Generate a line from a prompt.
+        """Generate candidates for one line. Candidates that are too long lose words at the end until they fit.
 
-        :param prompt: initial text that serves as a prompt
-        :param only_return_generation: whether to only return the generations
-        :param gen_kwargs: keyword argyments to pass to the generate call
-        :return: the generated line
+        Args:
+            prompt: Text that the line continues.
+            line_idx: Index of the line in the poem.
+            syll_len: Maximum number of syllables of a candidate.
+            topic: Topic that steers the generation. Requires `nmf_file`.
+            only_return_generation: Whether to leave the prompt out of the candidates.
+            **gen_kwargs: Keyword arguments for the `generate` call of the model.
+
+        Returns:
+            The unique, non-empty candidates.
+
+        Raises:
+            ValueError: If a topic is given without an `nmf_file`.
         """
         print(f"# Generating line {line_idx} with syllable length {syll_len} with prompt '{prompt}'")
         prompt_batched = [prompt] * self.num_candidates
@@ -213,12 +224,16 @@ class Poet:
         return lines
 
     def _verify_init_prompt(self, prompt: str) -> int:
-        """Verify the initial prompt by making sure it is not longer than 'line_lengths'. It returns whether the prompt
-        has the perfect size or not (same number of syllables as 'line_lengths'). This can then be used to determine
-        whether the line should be completed or that we can start generating the next line.
+        """Count how many syllables the first line still needs after the prompt.
 
-        :param prompt: the prompt to verify
-        :return: whether the prompt has the perfect size or not
+        Args:
+            prompt: The prompt to verify.
+
+        Returns:
+            Number of syllables that are missing from the first line.
+
+        Raises:
+            ValueError: If the prompt has more syllables than the first line may have.
         """
         num_syllables = naive_count_syllables(prompt)[1]
         curr_line_len_goal = self.line_lengths[0]
@@ -267,18 +282,17 @@ class Poet:
         topic: str | None = None,
         **gen_kwargs,
     ) -> Poem:
-        """Generate a poem from a prompt. The way to do this is to generate line by line in a poem and score each generated
-        line. Then, we can use the scores to select the best line for each position in the poem, or select the best
-        scoring line and continue from there. This is similar to beam search. Scores are assigned based on whether
-        a line rhymes correctly according to the rhyme scheme, whether it has the correct number of syllables, and
-        whether it has a good score according to the model. The number of lines to generate is determined by the rhyme
-        scheme, e.g. AABB means 4 lines.
+        """Generate a poem line by line. Each line continues the best candidates of the earlier lines. The rhyme
+        scheme sets the number of lines: "AABB" gives four lines.
 
-        :param prompt: initial text that serves as a prompt
-        :param avoid_same_rhyme_repetition: whether to try to avoid repeating the same rhyme word for a letter
-        :param gen_kwargs: additional model kwargs to pass to the model `.generate` call. Will add
-        'max_new_tokens=50' by default for each line.
-        :return: the poem
+        Args:
+            prompt: Text that starts the first line.
+            topic: Topic that steers the generation. Requires `nmf_file`.
+            **gen_kwargs: Keyword arguments for the `generate` call of the model. `max_new_tokens` is 50 per line
+                by default.
+
+        Returns:
+            The poem as a string with one line of text per poem line.
         """
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
 
