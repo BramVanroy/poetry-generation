@@ -138,7 +138,7 @@ class Poet:
             syll_len: Maximum number of syllables of a candidate.
             topic: Topic that steers the generation. Requires `nmf_file`.
             only_return_generation: Whether to leave the prompt out of the candidates.
-            **gen_kwargs: Keyword arguments for the `generate` call of the model.
+            **gen_kwargs (Any): Keyword arguments for the `generate` call of the model.
 
         Returns:
             The unique, non-empty candidates.
@@ -288,7 +288,7 @@ class Poet:
         Args:
             prompt: Text that starts the first line.
             topic: Topic that steers the generation. Requires `nmf_file`.
-            **gen_kwargs: Keyword arguments for the `generate` call of the model. `max_new_tokens` is 50 per line
+            **gen_kwargs (Any): Keyword arguments for the `generate` call of the model. `max_new_tokens` is 50 per line
                 by default.
 
         Returns:

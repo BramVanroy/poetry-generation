@@ -152,7 +152,7 @@ class MeanAggregator(SimpleAggregator):
             scores: Scores of one text, one per metric.
 
         Returns:
-            The mean of the scores.
+            mean_score (float): The mean of the scores.
         """
         if self.consider_higher_better and self.use_norm_scores:
             # Flip first, so that a missing score does not become the best one and weights scale the flipped score.
