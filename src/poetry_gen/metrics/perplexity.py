@@ -64,10 +64,10 @@ class LineNLLMetric(Metric):
                 avg_nll_loss = masked_loss.sum() / (shift_mask.sum() + 1e-8)  # Avoid division by zero
                 if exp:
                     # Effectively calculating perplexity
-                    scores.append(torch.exp(avg_nll_loss))
+                    scores.append(torch.exp(avg_nll_loss).item())
                 else:
                     # Return the average negative log-likelihood
-                    scores.append(avg_nll_loss)
+                    scores.append(avg_nll_loss.item())
 
         return [self.add_score(value=val) for val in scores]
 
