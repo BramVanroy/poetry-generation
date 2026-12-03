@@ -91,12 +91,15 @@ class NgramModel:
         """Scores (log10) a text according to the language model. The text can be preprocessed before scoring according to
         the given text property and spaCy model.
 
-        :param text: text (sentence) to score
-        :param bos: whether to include the beginning of sentence token
-        :param eos: whether to include the end of sentence token
-        :param do_preprocess: whether to preprocess the text before scoring, i.e. tokenize and/or convert into
-        POS/DEP/LEMMA
-        :return: the log10 score of the text
+        Args:
+            text: Text (sentence) to score.
+            bos: Whether to include the beginning of sentence token.
+            eos: Whether to include the end of sentence token.
+            do_preprocess: Whether to preprocess the text before scoring, i.e. tokenize and/or convert into
+                POS/DEP/LEMMA.
+
+        Returns:
+            The log10 score of the text.
         """
         if do_preprocess:
             text = self._preprocess(text)
@@ -106,10 +109,13 @@ class NgramModel:
         """Calculates perplexity of a given text according to the language model. The text can be preprocessed before
         calculating according to the given text property and spaCy model.
 
-        :param text: text (sentence) to score
-        :param do_preprocess: whether to preprocess the text before scoring, i.e. tokenize and/or convert into
-        POS/DEP/LEMMA
-        :return: the perplexity score of the text
+        Args:
+            text: Text (sentence) to score.
+            do_preprocess: Whether to preprocess the text before scoring, i.e. tokenize and/or convert into
+                POS/DEP/LEMMA.
+
+        Returns:
+            The perplexity score of the text.
         """
         if do_preprocess:
             text = self._preprocess(text)

@@ -13,13 +13,12 @@ class PromptLengthClassification(StrEnum):
 def naive_count_syllables(text: str) -> tuple[int, int]:
     """Estimates the minimum and maximum number of syllables in a word.
 
-    Parameters:
-    - text (str): The text to analyze. Will be split on white-space and individual tokens will be analyzed.
-    - verbose (bool, optional): If True, prints debug information. Default is False.
+    Args:
+        text: The text to analyze. Will be split on white-space and individual tokens will be analyzed.
 
     Returns:
-    - tuple: A pair of integers (min_syllables, max_syllables) representing the
-      estimated minimum and maximum number of syllables in the word.
+        A pair of integers (min_syllables, max_syllables) representing the estimated minimum and maximum number of
+        syllables in the text.
     """
     vowels = set("aeiou")
     text = text.lower()
@@ -62,8 +61,20 @@ def naive_count_syllables(text: str) -> tuple[int, int]:
 
 def auto_batch_size_reduction(method):
     """Custom decorator that will try to reduce the batch size if an OutOfMemoryError is raised in CUDA. If the
-    batch size is already 1, it will raise a ValueError. If auto_batch_size_reduction is False, it will not reduce the
-    batch size and will instead immediately raise the OutOfMemoryError.
+    batch size is already 1, it will raise a ValueError. If the instance attribute `auto_reduce_batch_size` is False,
+    it will not reduce the batch size and will instead immediately raise the OutOfMemoryError.
+
+    The decorated method must belong to an object with the attributes `auto_reduce_batch_size`, `batch_size` and
+    `verbose`. The batch size is halved after each failure and the method is called again.
+
+    Args:
+        method: The method to wrap.
+
+    Returns:
+        The wrapped method.
+
+    Raises:
+        ValueError: If an OutOfMemoryError occurs while the batch size is already 1.
     """
 
     @functools.wraps(method)
