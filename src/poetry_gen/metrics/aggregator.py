@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from statistics import geometric_mean, mean
 from typing import Literal
 
@@ -143,19 +143,29 @@ class MeanAggregator(SimpleAggregator):
 
     def __call__(self, scores: list[Score]):
         """Calculate the mean of the scores, can be arithmetic, geometric or harmonic. If higher_is_better
-        for a given score is False, and consider_higher_better is True, the score is multiplied by -1 to ensure
-        the mean is calculated correctly. The output of this aggregator will therefore always be higher=better.
+        for a given score is False, and consider_higher_better is True, a raw score is multiplied by -1 and a
+        normalized score x becomes 1 - x. With consider_higher_better, a higher output is therefore better.
+        For example, a normalized NLL of 0.0 (the lowest NLL) counts as 1.0.
 
         :param scores: list of Score objects
         :return: the mean of the scores
         """
+        if self.consider_higher_better and self.use_norm_scores:
+            # Flip first, so that a missing score does not become the best one and weights scale the flipped score.
+            # 1 - x keeps min-max and rank scores in [0, 1]. With -x, the harmonic mean could divide by zero.
+            scores = [
+                score
+                if score.higher_is_better or score.norm_value is None
+                else replace(score, norm_value=1.0 - score.norm_value)
+                for score in scores
+            ]
         scores = self.process_none(scores)
         scores = self.weigh_scores(scores)
 
         if self.consider_higher_better and not self.use_norm_scores:
             abs_scores = []
             for score in scores:
-                val = score.norm_value if self.use_norm_scores else score.value
+                val = score.value
                 if val is None:
                     continue
 
