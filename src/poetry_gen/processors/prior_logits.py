@@ -15,15 +15,15 @@ class InfusePriorLogits(LogitsProcessor):
         verbose: bool = False,
     ):
         """A logitsprocessor that infuses a given prior of the vocabulary into the logits when the entropy is
-        at or above a certain threshold.
+        at or above a certain threshold. At lower entropy the logits stay the same.
 
         TODO: entropy_threshold is a hyperparameter that should be tuned for a given model
 
         Args:
             prior: A tensor of shape (vocab_size,) containing the prior probabilities for each token in the vocabulary.
             tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
-            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
-                threshold, the prior will be infused.
+            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy (in nats) is at
+                or above this threshold, the prior will be infused.
             verbose: If True, print a message when the prior is infused.
         """
         self.tokenizer = (
@@ -45,13 +45,12 @@ class InfusePriorLogits(LogitsProcessor):
         entropy = -(probs * log_probs).sum(dim=-1, keepdim=True)
         # Adjust scores by adding the prior log
         adjusted_scores = scores + self.prior_log
-        # Use the adjusted scores where entropy is below the threshold
-        # Reason: if entropy is high, the model is uncertain, so we don't want to
-        # infuse the prior in that case (we trust the model less)
+        # Low entropy means that the model is sure of the next word, so a change would hurt fluency.
+        # High entropy means that many words fit, so the topic can decide between them.
         adjusted_scores = torch.where(entropy < self.entropy_threshold, scores, adjusted_scores)
 
         if self.verbose and adjusted_scores.ne(scores).any():
-            print("Infused prior due to high entropy")
+            print("Infused prior because the entropy is at or above the threshold")
 
         return adjusted_scores
 
@@ -81,8 +80,8 @@ class InfusePriorLogits(LogitsProcessor):
             topic: The word from the vocabulary for which the prior is to be infused.
             vocab_size: Size of the model vocabulary, which is the length of the prior. If None, it is derived from
                 the tokenizer.
-            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
-                threshold, the prior will be infused.
+            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy (in nats) is at
+                or above this threshold, the prior will be infused.
             verbose: If True, print a message when the prior is infused.
 
         Returns:
