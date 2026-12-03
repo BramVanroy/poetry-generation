@@ -35,9 +35,20 @@ class Rhymer:
         ] = "perfect",
         num_syllables: int | None = None,
     ) -> list[str]:
-        """Get words that rhyme with the given word according to a specific rhyme type.
-        :param word: word to rhyme with
-        :return:
+        """Get the words that rhyme with the given word according to Phyme.
+
+        Args:
+            word: Word to rhyme with.
+            rhyme_type: Type of rhyme. For example, "perfect" rhymes DOG with COG and "consonant" rhymes CAT with
+                BOT.
+            num_syllables: Number of syllables, passed on to Phyme.
+
+        Returns:
+            The sorted rhyming words.
+
+        Raises:
+            ValueError: If the rhyme type is unknown.
+            KeyError: If Phyme does not know the word.
         """
         if rhyme_type == "perfect":
             # find perfect rhymes. DOG -> COG

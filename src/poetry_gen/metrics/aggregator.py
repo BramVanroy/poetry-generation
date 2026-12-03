@@ -8,16 +8,15 @@ from poetry_gen.metrics.base import Score
 
 @dataclass
 class Aggregator(ABC):
-    """Aggregator class to combine multiple scores into a single score
+    """Base class that combines multiple scores into a single score.
 
-    :param na_handling: how to handle None scores
-    - remove: remove the score
-    - replace: replace the score with the fillna parameter
-    - raise: raise a ValueError
-    :param fillna: value to replace None scores with if na_handling is set to 'replace'
-    :param use_norm_scores: if True, use the normalized scores (norm_value) instead of the raw scores (value).
-    :param weights: weights to apply to the scores. If None, all scores are treated equally.
-    Should be a dictionary with the score name as key and the weight as value.
+    Args:
+        na_handling: How to handle None scores: "remove" drops the score, "replace" uses `fillna` and "raise"
+            raises a ValueError.
+        fillna: Value that replaces None scores if `na_handling` is "replace".
+        use_norm_scores: Whether to use the normalized scores (`norm_value`) instead of the raw scores (`value`).
+        weights: Weight per metric, with the custom name (or else the name) of the metric as key. Metrics that are
+            not in the dictionary have weight 1.0.
     """
 
     na_handling: Literal["remove", "replace", "raise"] = "replace"
@@ -30,16 +29,17 @@ class Aggregator(ABC):
         raise NotImplementedError
 
     def process_none(self, scores: list[Score]) -> list[Score]:
-        """Process None scores according to the na_handling parameter:
-        - remove: remove the score
-        - replace: replace the score with the fillna parameter
-        - raise: raise a ValueError
+        """Handle None scores according to `na_handling`. With "remove", the number of scores can differ between
+        candidates, which biases the comparison.
 
-        Note that 'remove' will make comparisons between different scores difficult, as the number of scores may vary.
-        In aggregation, that will bias those with a None result.
+        Args:
+            scores: The original scores.
 
-        :param scores: the original scores
-        :return: the update scores
+        Returns:
+            The updated scores.
+
+        Raises:
+            ValueError: If `na_handling` is "raise" and a score is None, or if no scores are left.
         """
         new_scores = []
         for score in scores:
@@ -66,10 +66,13 @@ class Aggregator(ABC):
         return new_scores
 
     def weigh_scores(self, scores: list[Score]) -> list[Score]:
-        """Apply weights to the scores. If no weights are provided, all scores are treated equally.
+        """Multiply each score with its weight. Scores without a weight do not change.
 
-        :param scores: the original scores
-        :return: the updated scores
+        Args:
+            scores: The original scores.
+
+        Returns:
+            The weighted scores.
         """
         new_scores = []
         for score in scores:
@@ -90,16 +93,17 @@ class Aggregator(ABC):
 
 @dataclass
 class SimpleAggregator(Aggregator):
-    """Simple aggregator that sums all the scores.
+    """Aggregator that sums the scores.
 
-    :param na_handling: how to handle None scores
-    - remove: remove the score
-    - replace: replace the score with the fillna parameter
-    - raise: raise a ValueError
-    :param fillna: value to replace None scores with if na_handling is set to 'replace'
-    :param weights: weights to apply to the scores. If None, all scores are treated equally.
-    Should be a dictionary with the score name as key and the weight as value.
-    :param consider_higher_better: if True, the higher the score, the better. If False, the lower the score, the better.
+    Args:
+        na_handling: How to handle None scores: "remove" drops the score, "replace" uses `fillna` and "raise"
+            raises a ValueError.
+        fillna: Value that replaces None scores if `na_handling` is "replace".
+        use_norm_scores: Whether to use the normalized scores (`norm_value`) instead of the raw scores (`value`).
+        weights: Weight per metric, with the custom name (or else the name) of the metric as key. Metrics that are
+            not in the dictionary have weight 1.0.
+        consider_higher_better: Whether scores of metrics where lower is better are flipped, so that a higher
+            result is better.
     """
 
     consider_higher_better: bool = True
@@ -119,20 +123,18 @@ class SimpleAggregator(Aggregator):
 
 @dataclass
 class MeanAggregator(SimpleAggregator):
-    """Aggregator that calculates the mean of the scores, can be arithmetic, geometric or harmonic
+    """Aggregator that calculates the mean of the scores.
 
-    :param na_handling: how to handle None scores
-    - remove: remove the score
-    - replace: replace the score with the fillna parameter
-    - raise: raise a ValueError
-    :param fillna: value to replace None scores with if na_handling is set to 'replace'
-    :param weights: weights to apply to the scores. If None, all scores are treated equally.
-    Should be a dictionary with the score name as key and the weight as value.
-    :param consider_higher_better: if True, the higher the score, the better. If False, the lower the score, the better.
-    :param mean_type: the type of mean to calculate. Can be 'arithmetic', 'geometric' or 'harmonic'.
-    - arithmetic: the arithmetic mean (i.e. the sum of the scores divided by the number of scores)
-    - geometric: the geometric mean (i.e. the nth root of the product of the scores, where n is the number of scores)
-    - harmonic: the harmonic mean (i.e. the number of scores divided by the sum of the reciprocals of the scores)
+    Args:
+        na_handling: How to handle None scores: "remove" drops the score, "replace" uses `fillna` and "raise"
+            raises a ValueError.
+        fillna: Value that replaces None scores if `na_handling` is "replace".
+        use_norm_scores: Whether to use the normalized scores (`norm_value`) instead of the raw scores (`value`).
+        weights: Weight per metric, with the custom name (or else the name) of the metric as key. Metrics that are
+            not in the dictionary have weight 1.0.
+        consider_higher_better: Whether scores of metrics where lower is better are flipped, so that a higher
+            result is better.
+        mean_type: "arithmetic", "geometric" or "harmonic". The harmonic mean adds 1 to each score first.
     """
 
     mean_type: Literal["arithmetic", "geometric", "harmonic"] = "harmonic"
@@ -142,13 +144,15 @@ class MeanAggregator(SimpleAggregator):
             raise ValueError(f"mean_type must be one of 'arithmetic', 'geometric', 'harmonic', got {self.mean_type}")
 
     def __call__(self, scores: list[Score]):
-        """Calculate the mean of the scores, can be arithmetic, geometric or harmonic. If higher_is_better
-        for a given score is False, and consider_higher_better is True, a raw score is multiplied by -1 and a
-        normalized score x becomes 1 - x. With consider_higher_better, a higher output is therefore better.
-        For example, a normalized NLL of 0.0 (the lowest NLL) counts as 1.0.
+        """Calculate the mean of the scores. With `consider_higher_better`, scores of metrics where lower is better
+        are flipped first: a raw score x becomes -x and a normalized score x becomes 1 - x. For example, a
+        normalized NLL of 0.0 (the lowest NLL) counts as 1.0.
 
-        :param scores: list of Score objects
-        :return: the mean of the scores
+        Args:
+            scores: Scores of one text, one per metric.
+
+        Returns:
+            The mean of the scores.
         """
         if self.consider_higher_better and self.use_norm_scores:
             # Flip first, so that a missing score does not become the best one and weights scale the flipped score.
