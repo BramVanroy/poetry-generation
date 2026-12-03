@@ -6,7 +6,7 @@ from poetry_gen.metrics.base import Score
 from poetry_gen.metrics.normalizer import NORM_CLS
 
 
-@pytest.mark.parametrize("mean_type", ["arithmetic", "harmonic"])
+@pytest.mark.parametrize("mean_type", ["arithmetic", "geometric", "harmonic"])
 @pytest.mark.parametrize("norm", ["minmax", "rank", "zscore"])
 def test_low_nll_ranks_best_with_normalized_scores(norm: str, mean_type: str):
     scores = [Score("nll", value, higher_is_better=False) for value in (4.0, 2.0)]
@@ -79,3 +79,30 @@ def test_equal_scores_are_neutral_in_both_directions(norm: str, values: list[flo
 def test_rank_gives_ties_the_same_value(higher_is_better: bool, expected: list[float | None]):
     scores = NORM_CLS["rank"]()([Score("metric", value, higher_is_better) for value in (1.0, 2.0, 2.0, None, 3.0)])
     assert [score.norm_value for score in scores] == expected
+
+
+@pytest.mark.parametrize("mean_type", ["arithmetic", "geometric", "harmonic"])
+@pytest.mark.parametrize("norm", ["minmax", "rank"])
+@pytest.mark.parametrize("values", [[2.0], [2.0, 2.0], [1.0, 2.0, 3.0]])
+def test_minmax_and_rank_work_with_all_means(values: list[float], norm: str, mean_type: str):
+    aggregator = MeanAggregator(use_norm_scores=True, mean_type=mean_type)
+    nll = NORM_CLS[norm]()([Score("nll", value, False) for value in values])
+    rhyme = NORM_CLS[norm]()([Score("rhyme", None, True) for _ in values])
+
+    results = [aggregator(list(pair)) for pair in zip(nll, rhyme, strict=True)]
+
+    assert results == sorted(results, reverse=True)
+    assert len(set(results)) == len(set(values))
+
+
+@pytest.mark.parametrize("mean_type", ["geometric", "harmonic"])
+@pytest.mark.parametrize("nll", [1.0, 4.0])
+def test_means_reject_scores_of_minus_one_or_lower(nll: float, mean_type: str):
+    with pytest.raises(ValueError, match=f"{mean_type} mean needs scores above -1"):
+        MeanAggregator(mean_type=mean_type)([Score("nll", nll, False)])
+
+
+def test_zscore_with_harmonic_mean_rejects_low_scores():
+    scores = NORM_CLS["zscore"]()([Score("rhyme", value, True) for value in (1.0, 2.0, 3.0)])
+    with pytest.raises(ValueError, match="needs scores above -1"):
+        MeanAggregator(use_norm_scores=True, mean_type="harmonic")([scores[0]])

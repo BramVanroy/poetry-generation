@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
-from statistics import geometric_mean, mean
+from statistics import geometric_mean, harmonic_mean, mean
 from typing import Literal
 
 from poetry_gen.metrics.base import Score
@@ -154,7 +154,8 @@ class MeanAggregator(SimpleAggregator):
         weights: Weight per metric, with the custom name (or else the name) of the metric as key. Metrics that are
             not in the dictionary have weight 1.0.
         consider_higher_better: Whether a higher result is better. If False, a lower result is better.
-        mean_type: "arithmetic", "geometric" or "harmonic". The harmonic mean adds 1 to each score first.
+        mean_type: "arithmetic", "geometric" or "harmonic". The geometric and harmonic mean add 1 to each score
+            first, so that a score of 0 does not decide the whole result.
     """
 
     mean_type: Literal["arithmetic", "geometric", "harmonic"] = "harmonic"
@@ -164,20 +165,29 @@ class MeanAggregator(SimpleAggregator):
             raise ValueError(f"mean_type must be one of 'arithmetic', 'geometric', 'harmonic', got {self.mean_type}")
 
     def __call__(self, scores: list[Score]):
-        """Calculate the mean of the scores. The harmonic mean adds 1 to each score first.
+        """Calculate the mean of the scores. The geometric and harmonic mean add 1 to each score first. For example, the
+        geometric mean of 0.0 and 1.0 is sqrt(1 * 2).
 
         Args:
             scores: Scores of one text, one per metric.
 
         Returns:
             mean_score (float): The mean of the scores.
+
+        Raises:
+            ValueError: If `mean_type` is "geometric" or "harmonic" and a score is -1 or lower after weighting and
+                flipping.
         """
         values = self.get_values(scores)
 
         if self.mean_type == "arithmetic":
             result = mean(values)
-        elif self.mean_type == "geometric":
-            result = geometric_mean(values)
         else:
-            result = len(values) / sum(1 / (value + 1.0) for value in values)
+            if min(values) <= -1.0:
+                raise ValueError(
+                    f"The {self.mean_type} mean needs scores above -1, got {min(values)}. Use the 'arithmetic' mean, or"
+                    " min-max or rank normalization."
+                )
+            mean_func = geometric_mean if self.mean_type == "geometric" else harmonic_mean
+            result = mean_func([value + 1.0 for value in values])
         return self.orient_result(result)
