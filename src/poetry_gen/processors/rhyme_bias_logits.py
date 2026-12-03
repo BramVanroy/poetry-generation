@@ -59,7 +59,7 @@ class RhymeBiasLogitsProcessor(LogitsProcessor):
                             f"[RhymeBias] Line {current_line_idx}, Letter '{current_rhyme_letter}': Target key word '{self.active_rhyme_target_key_word}' from line {i} ('{past_lines_list[i]}')"
                         )
 
-                    raw_rhymes = rhymer_instance.get_rhymes(self.active_rhyme_target_key_word)
+                    raw_rhymes = rhymer_instance.get_rhyming_words(self.active_rhyme_target_key_word)
 
                     used_for_this_letter = chosen_rhyme_words.get(current_rhyme_letter, set())
                     candidate_rhymes_str = []
