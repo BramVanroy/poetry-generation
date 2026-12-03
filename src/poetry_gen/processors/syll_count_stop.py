@@ -17,14 +17,16 @@ class MaxSyllLineStopper(StoppingCriteria):
         *args,
         **kwargs,
     ):
-        """Constructs the RhymeLineStopper StoppingCriteria.
+        """Constructs the MaxSyllLineStopper StoppingCriteria.
 
-        :param tokenizer: pretrained tokenizer
-        :param syllable_metric: metric to use for counting syllables
-        :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
-        :param line_len_goal: number of syllables after which to stop
-        :param args: args to pass to the superclass
-        :param kwargs: kwargs to pass to the superclass
+        Args:
+            tokenizer: Pretrained tokenizer.
+            syllable_metric: Metric to use for counting syllables.
+            line_len_goal: Number of syllables after which to stop.
+            prompt_length: Length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens.
+            verbose: If True, print the decoded text, syllable count and stop decision for each sequence.
+            *args: Args to pass to the superclass.
+            **kwargs: Kwargs to pass to the superclass.
         """
         super().__init__(*args, **kwargs)
 
@@ -39,10 +41,13 @@ class MaxSyllLineStopper(StoppingCriteria):
         This method checks if all sequences in the batch have reached or exceeded the desired number of syllables.
         Afterwards we can trim lines that are too long.
 
-        :param input_ids: the input ids of the generated text
-        :param args: additional args
-        :param kwargs: additional kwargs
-        :return: True if all sequences in the batch have reached or exceeded the desired number of syllables, False otherwise.
+        Args:
+            input_ids: The input ids of the generated text.
+            *args: Additional args.
+            **kwargs: Additional kwargs.
+
+        Returns:
+            True if all sequences in the batch have reached or exceeded the desired number of syllables, False otherwise.
         """
         do_stops = []
         for sequence in input_ids:

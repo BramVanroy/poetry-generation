@@ -13,11 +13,19 @@ class NoStartPunctLogits(LogitsProcessor):
         *args,
         **kwargs,
     ):
-        """Initialize the processor.
+        """Initialize the processor, which prevents the first generated token after the prompt from starting with
+        punctuation.
 
-        :param tokenizer: pretrained tokenizer
-        :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
-        :param rhyme_every: number of syllables after which to stop
+        Args:
+            tokenizer: Pretrained tokenizer. Must have a `vocab` attribute.
+            prompt_length: Length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens.
+            prefix_space: Prefix that the tokenizer puts on tokens that start a word. It is stripped before checking
+                whether a token starts with punctuation.
+            *args: Additional args to pass to the superclass.
+            **kwargs: Additional kwargs to pass to the superclass.
+
+        Raises:
+            ValueError: If the vocabulary of the tokenizer cannot be read, i.e. it is not GPT2-like.
         """
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer

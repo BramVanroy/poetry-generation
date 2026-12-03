@@ -9,11 +9,15 @@ class DisableEosLogits(LogitsProcessor):
         *args,
         **kwargs,
     ):
-        """Initialize the processor.
+        """Initialize the processor, which sets the score of the EOS token to minus infinity at every step.
 
-        :param tokenizer: pretrained tokenizer
-        :param prompt_length: length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens
-        :param rhyme_every: number of syllables after which to stop
+        Args:
+            tokenizer: Pretrained tokenizer whose EOS token is disabled.
+            *args: Additional args to pass to the superclass.
+            **kwargs: Additional kwargs to pass to the superclass.
+
+        Raises:
+            ValueError: If the tokenizer has no EOS token.
         """
         super().__init__(*args, **kwargs)
         self.tokenizer = tokenizer

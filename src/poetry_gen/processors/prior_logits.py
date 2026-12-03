@@ -15,15 +15,16 @@ class InfusePriorLogits(LogitsProcessor):
         verbose: bool = False,
     ):
         """A logitsprocessor that infuses a given prior of the vocabulary into the logits when the entropy is
-        below a certain threshold.
+        at or above a certain threshold.
 
         TODO: entropy_threshold is a hyperparameter that should be tuned for a given model
 
-        :param prior: A tensor of shape (vocab_size,) containing the prior probabilities for each token in the vocabulary.
-        :param tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
-        :param entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
-        threshold, the prior will be infused.
-        :param verbose: If True, print a message when the prior is infused.
+        Args:
+            prior: A tensor of shape (vocab_size,) containing the prior probabilities for each token in the vocabulary.
+            tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
+            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
+                threshold, the prior will be infused.
+            verbose: If True, print a message when the prior is infused.
         """
         self.tokenizer = (
             AutoTokenizer.from_pretrained(tokenizer_or_name)
@@ -73,13 +74,24 @@ class InfusePriorLogits(LogitsProcessor):
         with the tokenizer and the prior will be infused for each first subword of the vocabulary. In case of overlap
         between subwords, the last prior will be used.
 
-        :param nmf_file: The path to the NMF file. Must be a pickle file that contains `nmf` (list of lists) and
-        `vocab` (list of words) keys.
-        :param tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
-        :param topic: The word from the vocabulary for which the prior is to be infused.
-        :param entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
-        threshold, the prior will be infused.
-        :param verbose: If True, print a message when the prior is infused.
+        Args:
+            nmf_file: The path to the NMF file. Must be a pickle file that contains `nmf` (list of lists) and
+                `vocab` (list of words) keys.
+            tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
+            topic: The word from the vocabulary for which the prior is to be infused.
+            vocab_size: Size of the model vocabulary, which is the length of the prior. If None, it is derived from
+                the tokenizer.
+            entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy is above this
+                threshold, the prior will be infused.
+            verbose: If True, print a message when the prior is infused.
+
+        Returns:
+            The InfusePriorLogits processor with the prior of the topic.
+
+        Raises:
+            KeyError: If the NMF file lacks the `vocab` or `nmf` key.
+            ValueError: If the vocabulary length differs from the number of NMF rows, if the topic is not in the
+                vocabulary, or if the tokenizer vocabulary size exceeds 1,000,000.
         """
         with open(nmf_file, "rb") as fhin:
             nmf_data = pickle.load(fhin)
