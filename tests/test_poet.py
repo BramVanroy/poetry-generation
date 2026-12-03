@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
@@ -40,3 +41,16 @@ def test_poet_keeps_pad_token_with_id_zero():
         combined_metrics=combinator(),
     )
     assert poet.tokenizer.pad_token == "<pad>"
+
+
+@pytest.mark.parametrize("line_lengths", [[5, 7], [5, 7, 5, 7]])
+def test_poet_rejects_line_lengths_that_differ_from_rhyme_scheme(line_lengths: list[int]):
+    with pytest.raises(ValueError, match="line_lengths"):
+        Poet(
+            model_or_model_name=tiny_model(),
+            tokenizer=tiny_tokenizer(),
+            rhymer=SimpleNamespace(),
+            combined_metrics=combinator(),
+            line_lengths=line_lengths,
+            rhyme_scheme="ABA",
+        )
