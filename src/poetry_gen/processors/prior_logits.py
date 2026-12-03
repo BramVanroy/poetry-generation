@@ -86,7 +86,7 @@ class InfusePriorLogits(LogitsProcessor):
             verbose: If True, print a message when the prior is infused.
 
         Returns:
-            The InfusePriorLogits processor with the prior of the topic.
+            processor (InfusePriorLogits): The processor with the prior of the topic.
 
         Raises:
             KeyError: If the NMF file lacks the `vocab` or `nmf` key.

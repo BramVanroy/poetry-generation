@@ -13,8 +13,8 @@ class DisableEosLogits(LogitsProcessor):
 
         Args:
             tokenizer: Pretrained tokenizer whose EOS token is disabled.
-            *args: Additional args to pass to the superclass.
-            **kwargs: Additional kwargs to pass to the superclass.
+            *args (Any): Additional args to pass to the superclass.
+            **kwargs (Any): Additional kwargs to pass to the superclass.
 
         Raises:
             ValueError: If the tokenizer has no EOS token.

@@ -25,8 +25,8 @@ class MaxSyllLineStopper(StoppingCriteria):
             line_len_goal: Number of syllables after which to stop.
             prompt_length: Length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens.
             verbose: If True, print the decoded text, syllable count and stop decision for each sequence.
-            *args: Args to pass to the superclass.
-            **kwargs: Kwargs to pass to the superclass.
+            *args (Any): Args to pass to the superclass.
+            **kwargs (Any): Kwargs to pass to the superclass.
         """
         super().__init__(*args, **kwargs)
 
@@ -43,8 +43,8 @@ class MaxSyllLineStopper(StoppingCriteria):
 
         Args:
             input_ids: The input ids of the generated text.
-            *args: Additional args.
-            **kwargs: Additional kwargs.
+            *args (Any): Additional args.
+            **kwargs (Any): Additional kwargs.
 
         Returns:
             True if all sequences in the batch have reached or exceeded the desired number of syllables, False otherwise.

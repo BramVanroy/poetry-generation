@@ -19,10 +19,10 @@ class NoStartPunctLogits(LogitsProcessor):
         Args:
             tokenizer: Pretrained tokenizer. Must have a `vocab` attribute.
             prompt_length: Length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens.
-            prefix_space: Prefix that the tokenizer puts on tokens that start a word. It is stripped before checking
+            prefix_space (str): Prefix that the tokenizer puts on tokens that start a word. It is stripped before checking
                 whether a token starts with punctuation.
-            *args: Additional args to pass to the superclass.
-            **kwargs: Additional kwargs to pass to the superclass.
+            *args (Any): Additional args to pass to the superclass.
+            **kwargs (Any): Additional kwargs to pass to the superclass.
 
         Raises:
             ValueError: If the vocabulary of the tokenizer cannot be read, i.e. it is not GPT2-like.

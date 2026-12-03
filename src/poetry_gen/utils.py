@@ -68,10 +68,10 @@ def auto_batch_size_reduction(method):
     `verbose`. The batch size is halved after each failure and the method is called again.
 
     Args:
-        method: The method to wrap.
+        method (Callable): The method to wrap.
 
     Returns:
-        The wrapped method.
+        wrapper (Callable): The wrapped method.
 
     Raises:
         ValueError: If an OutOfMemoryError occurs while the batch size is already 1.
