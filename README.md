@@ -14,7 +14,7 @@ He waved his hand in front
 of him and began to mention
 details he hadn't heard before – the hunt
 that had taken place
-two hundred years ago with such blunt*
+two hundred years ago with such blunt
 ```
 
 *A poem from `run_poet.py` with the prompt "An old, silent", no topic, the line lengths 11-6-8-11-6-8 and the rhyme scheme A-B-A-B-C-B (32 candidates per line)*
