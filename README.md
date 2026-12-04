@@ -39,9 +39,6 @@ Every script except `steering.py` lists its options with `--help`.
 | --- | --- | --- |
 | `run_poet.py` | Writes a poem (see "Usage") | `uv run python scripts/run_poet.py` |
 | `build_nmf.py` | Trains a topic model (NMF) on a dataset and prints a few topics. It does not save the model yet. | `uv run python scripts/build_nmf.py corpus.txt --num-topics 100` |
-| `hf_dataset_to_text.py` | Writes one text column of a Hugging Face dataset to a text file | `uv run python scripts/hf_dataset_to_text.py <dataset> out.txt` |
-| `preprocess_spacy.py` | Turns text files into tokens, part-of-speech tags, dependency labels or lemmas with spaCy | `uv run python scripts/preprocess_spacy.py in.txt out.txt -p token -p lemma` |
-| `talk.py` | Chats with a Hugging Face model in the terminal | `uv run python scripts/talk.py <model>` |
 | `steering.py` | Experiment that steers GPT-2 towards a concept ("cat") with a sparse autoencoder. Its settings are set inside the script. | `uv run python scripts/steering.py` |
 
 ## How it works
