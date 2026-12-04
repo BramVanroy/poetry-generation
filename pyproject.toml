@@ -43,7 +43,6 @@ dependencies = [
 Homepage = "https://github.com/BramVanroy/poetry-generation"
 Repository = "https://github.com/BramVanroy/poetry-generation"
 Issues = "https://github.com/BramVanroy/poetry-generation/issues"
-Changelog = "https://github.com/BramVanroy/poetry-generation/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
