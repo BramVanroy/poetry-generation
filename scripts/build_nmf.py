@@ -1,4 +1,5 @@
-import pickle
+import gzip
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -29,7 +30,10 @@ def main(
         ),
     ],
     output_file: Annotated[
-        Path, Argument(help="Pickle file to save the vocabulary and the word-topic matrix to, for run_poet.py.")
+        Path,
+        Argument(
+            help="Gzipped JSON file (.json.gz) to save the vocabulary and the word-topic matrix to, for run_poet.py."
+        ),
     ],
     dataset_config: Annotated[str | None, Option(help="Dataset config name, if applicable.")] = None,
     text_column: Annotated[str, Option(help="Column name to use from the dataset.")] = "text",
@@ -78,7 +82,8 @@ def main(
     # The poet expects one row per word and one column per topic.
     vocab = [dictionary[idx] for idx in range(len(dictionary))]
     nmf = nmf_model.get_topics().T.tolist()
-    output_file.write_bytes(pickle.dumps({"vocab": vocab, "nmf": nmf}))
+    with gzip.open(output_file, "wt", encoding="utf-8") as fhout:
+        json.dump({"vocab": vocab, "nmf": nmf}, fhout)
     print(f"Saved the vocabulary and the NMF matrix to {output_file}")
 
 

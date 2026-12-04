@@ -1,8 +1,10 @@
-import pickle
+import gzip
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from huggingface_hub import hf_hub_download
 from sentence_transformers import SentenceTransformer
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from typer import Argument, Option
@@ -20,7 +22,8 @@ from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+NMF_REPO = "tenacity-erc/poetry-nmf-en"
+NMF_FILENAME = "nmf_en_d100.json.gz"
 
 
 def main(
@@ -40,15 +43,22 @@ def main(
     ] = 1024,
     language: Annotated[str, Option(help="Language for syllable counting with pyphen.")] = "en_US",
     nmf_file: Annotated[
-        Path, Option(help="NMF file from build_nmf.py. Needed for a topic. Its words also limit the rhyme words.")
-    ] = DATA_DIR / "nmf_en_d100_vocab.pickle",
+        Path | None,
+        Option(
+            help=f"NMF file from build_nmf.py. If not given, it is downloaded from the Hugging Face dataset {NMF_REPO}."
+            " Its words also limit the rhyme words."
+        ),
+    ] = None,
 ):
     """Generate a poem with a given rhyme scheme and number of syllables per line."""
     line_lengths = [int(length) for length in line_lengths.split("-")]
     rhyme_scheme = rhyme_scheme.split("-")
 
+    if nmf_file is None:
+        nmf_file = Path(hf_hub_download(NMF_REPO, NMF_FILENAME, repo_type="dataset"))
     # The NMF vocabulary is a list of common words, which make better rhyme words than rare ones.
-    rhymer = Rhymer(allowed_words=pickle.loads(nmf_file.read_bytes())["vocab"] if nmf_file.exists() else None)
+    with gzip.open(nmf_file, "rt", encoding="utf-8") as fhin:
+        rhymer = Rhymer(allowed_words=json.load(fhin)["vocab"])
 
     model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto")
 

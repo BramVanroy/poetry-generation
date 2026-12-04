@@ -1,4 +1,5 @@
-import pickle
+import gzip
+import json
 from os import PathLike
 
 import torch
@@ -76,7 +77,7 @@ class InfusePriorLogits(LogitsProcessor):
         prior favours topic words without blocking other tokens.
 
         Args:
-            nmf_file: The path to the NMF file. Must be a pickle file that contains `nmf` (list of lists) and
+            nmf_file: The path to the NMF file. Must be a gzipped JSON file that contains `nmf` (list of lists) and
                 `vocab` (list of words) keys.
             tokenizer_or_name: The tokenizer or the name of the tokenizer to use.
             topic: The word from the vocabulary for which the prior is to be infused.
@@ -95,8 +96,8 @@ class InfusePriorLogits(LogitsProcessor):
             ValueError: If the vocabulary length differs from the number of NMF rows, if the topic is not in the
                 vocabulary, or if the tokenizer vocabulary size exceeds 1,000,000.
         """
-        with open(nmf_file, "rb") as fhin:
-            nmf_data = pickle.load(fhin)
+        with gzip.open(nmf_file, "rt", encoding="utf-8") as fhin:
+            nmf_data = json.load(fhin)
 
         try:
             vocab = nmf_data["vocab"]

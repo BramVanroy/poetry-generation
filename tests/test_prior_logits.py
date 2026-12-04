@@ -1,4 +1,5 @@
-import pickle
+import gzip
+import json
 from types import SimpleNamespace
 
 import torch
@@ -22,8 +23,9 @@ def test_prior_changes_flat_but_not_peaked_distribution():
 def test_token_gets_the_mean_prior_of_its_words_and_at_least_the_floor(tmp_path):
     # "artemis" shares its first token with "art".
     vocab = ["art", "artemis", "the", "paint"]
-    nmf_file = tmp_path / "nmf.pickle"
-    nmf_file.write_bytes(pickle.dumps({"vocab": vocab, "nmf": [[0.6, 0.0], [0.1, 0.1], [0.0, 0.5], [0.3, 0.4]]}))
+    nmf_file = tmp_path / "nmf.json.gz"
+    with gzip.open(nmf_file, "wt", encoding="utf-8") as fhout:
+        json.dump({"vocab": vocab, "nmf": [[0.6, 0.0], [0.1, 0.1], [0.0, 0.5], [0.3, 0.4]]}, fhout)
     first_tokens = {"art": 0, " art": 1, "artemis": 0, " artemis": 1, "the": 2, " the": 3, "paint": 4, " paint": 5}
     tokenizer = SimpleNamespace(vocab_size=7, encode=lambda text, add_special_tokens: [first_tokens[text]])
 
