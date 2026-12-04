@@ -1,3 +1,4 @@
+import pickle
 from pathlib import Path
 from typing import Annotated
 
@@ -27,13 +28,15 @@ def main(
             " every line will be considered as a document."
         ),
     ],
+    output_file: Annotated[
+        Path, Argument(help="Pickle file to save the vocabulary and the word-topic matrix to, for run_poet.py.")
+    ],
     dataset_config: Annotated[str | None, Option(help="Dataset config name, if applicable.")] = None,
     text_column: Annotated[str, Option(help="Column name to use from the dataset.")] = "text",
-    do_lower: Annotated[bool, Option(help="Whether to lower-case the data.")] = False,
+    do_lower: Annotated[bool, Option(help="Whether to lower-case the data.")] = True,
     vocab_size: Annotated[int, Option(help="Max. vocabulary size to retain.")] = 10_000,
     num_topics: Annotated[int, Option(help="Number of topics for the NMF model")] = 128,
     preprocess_num_proc: Annotated[int, Option(help="Number of processes to use for preprocessing.")] = 4,
-    # TODO: add save option
 ):
     pfin = Path(dataset_name_or_file)
 
@@ -75,6 +78,12 @@ def main(
     for topic_id, topic_terms in nmf_model.show_topics(num_topics=5, num_words=5, formatted=False):
         terms = ", ".join([term for term, weight in topic_terms])
         print(f"Topic {topic_id}: {terms}")
+
+    # The poet expects one row per word and one column per topic.
+    vocab = [dictionary[idx] for idx in range(len(dictionary))]
+    nmf = nmf_model.get_topics().T.tolist()
+    output_file.write_bytes(pickle.dumps({"vocab": vocab, "nmf": nmf}))
+    print(f"Saved the vocabulary and the NMF matrix to {output_file}")
 
 
 if __name__ == "__main__":

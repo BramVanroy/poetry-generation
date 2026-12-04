@@ -29,7 +29,7 @@ Your own prompt, line lengths (in syllables), rhyme scheme and topic:
 uv run python scripts/run_poet.py "The sea at night" -l 8-8-8-8 -r A-B-A-B --topic sea
 ```
 
-Use `--topic ""` for a poem without a topic. Fewer candidates per line (for example `-n 32`) is much faster but gives weaker poems. Run `--help` for all options.
+The data files are not part of this repository. To make your own topic model, see `build_nmf.py` under "Scripts" and pass the file with `--nmf-file`. Its words also limit which words can be used as rhyme words, so train it on a large English text. Use `--topic ""` for a poem without a topic. Fewer candidates per line (for example `-n 32`) is much faster but gives weaker poems. Run `--help` for all options.
 
 ## Scripts
 
@@ -38,7 +38,7 @@ Every script except `steering.py` lists its options with `--help`.
 | Script | What it does | Example |
 | --- | --- | --- |
 | `run_poet.py` | Writes a poem (see "Usage") | `uv run python scripts/run_poet.py` |
-| `build_nmf.py` | Trains a topic model (NMF) on a dataset and prints a few topics. It does not save the model yet. | `uv run python scripts/build_nmf.py corpus.txt --num-topics 100` |
+| `build_nmf.py` | Trains a topic model (NMF) on a text file or Hugging Face dataset and saves it for `run_poet.py` | `uv run python scripts/build_nmf.py corpus.txt data/my_nmf.pickle --num-topics 100` |
 | `steering.py` | Experiment that steers GPT-2 towards a concept ("cat") with a sparse autoencoder. Its settings are set inside the script. | `uv run python scripts/steering.py` |
 
 ## How it works
