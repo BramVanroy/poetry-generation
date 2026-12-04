@@ -33,13 +33,12 @@ The data files are not part of this repository. To make your own topic model, se
 
 ## Scripts
 
-Every script except `steering.py` lists its options with `--help`.
+Both scripts list their options with `--help`.
 
 | Script | What it does | Example |
 | --- | --- | --- |
 | `run_poet.py` | Writes a poem (see "Usage") | `uv run python scripts/run_poet.py` |
 | `build_nmf.py` | Trains a topic model (NMF) on a text file or Hugging Face dataset and saves it for `run_poet.py` | `uv run python scripts/build_nmf.py corpus.txt data/my_nmf.pickle --num-topics 100` |
-| `steering.py` | Experiment that steers GPT-2 towards a concept ("cat") with a sparse autoencoder. Its settings are set inside the script. | `uv run python scripts/steering.py` |
 
 ## How it works
 
