@@ -23,7 +23,7 @@ from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
 
 NMF_REPO = "tenacity-erc/poetry-nmf-en"
-NMF_FILENAME = "nmf_en_d100.json.gz"
+NMF_FILENAME = "nmf_fineweb_en_d100.json.gz"
 
 
 def main(
