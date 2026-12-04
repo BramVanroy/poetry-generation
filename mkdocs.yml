@@ -1,4 +1,4 @@
-site_name: Poetry Generation
+site_name: Poetry generation without prompting for it
 site_description: Generating poetry with LLMs
 
 site_url: https://bramvanroy.github.io/poetry-generation/

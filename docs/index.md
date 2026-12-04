@@ -1,4 +1,4 @@
-# Poetry Generation
+# Poetry generation *without prompting for it*
 
 Generating rhyming poetry with language models. The model never gets an instruction to write a poem. It continues a prompt as ordinary text, and the code controls the generation so that the text follows a rhyme scheme and a number of syllables per line. See [How it works](how-it-works.md) for the details.
 
