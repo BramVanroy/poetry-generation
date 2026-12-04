@@ -1,8 +1,11 @@
 import pickle
 from pathlib import Path
+from typing import Annotated
 
+import typer
 from sentence_transformers import SentenceTransformer
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from typer import Argument, Option
 
 from poetry_gen.metrics import (
     LineNLLMetric,
@@ -21,68 +24,32 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def main(
-    # prompt: Annotated[
-    #     str,
-    #     Argument(help="the prompt to kick-start the poem. Must be shorter than the first line length."),
-    # ],
-    # line_lengths: Annotated[
-    #     str,
-    #     Option(
-    #         "-l",
-    #         "--line-lengths",
-    #         help="the expected line lengths in the poem in num. syllables. Must be a string of integers with a dash inbetween e.g. 5-7-5.",
-    #     ),
-    # ],
-    # rhyme_scheme: Annotated[
-    #     str,
-    #     Option(
-    #         "-r",
-    #         "--rhyme-scheme",
-    #         help="the rhyme scheme of the poem. Must be a string of letter with a dash inbetween e.g. A-B-A.",
-    #     ),
-    # ],
-    # topic: Annotated[
-    #     str,
-    #     Option(help="the single-word topic of the poem to use for topic infusion with NMF."),
-    # ] = None,
-    # model_name: Annotated[
-    #     str,
-    #     Option(
-    #         "-m",
-    #         "--model-name",
-    #         help="the generative model to use for generation",
-    #     ),
-    # ] = "gpt2",
-    # num_candidates: Annotated[
-    #     int,
-    #     Option(
-    #         "-n",
-    #         "--num-candidates",
-    #         help="the number of candidates to use for generation.",
-    #     ),
-    # ] = 128,
-    # language: Annotated[
-    #     str,
-    #     Option(
-    #         "--language",
-    #         help="the language of the poem. Needs to be provided for syllable counting with 'pyphen'.",
-    #     ),
-    # ] = "en_US",
+    prompt: Annotated[str, Argument(help="Text that starts the poem. Must be shorter than the first line.")] = (
+        "An old, silent"
+    ),
+    line_lengths: Annotated[
+        str, Option("-l", "--line-lengths", help="Number of syllables per line, separated by dashes, e.g. 5-7-5.")
+    ] = "11-6-8-11-6-8",
+    rhyme_scheme: Annotated[
+        str, Option("-r", "--rhyme-scheme", help="One letter per line, separated by dashes, e.g. A-B-A.")
+    ] = "A-B-A-B-C-B",
+    topic: Annotated[str, Option(help="One word that the poem is about. Use an empty string for no topic.")] = "art",
+    model_name: Annotated[str, Option("-m", "--model-name", help="Generative model.")] = "openai-community/gpt2",
+    num_candidates: Annotated[
+        int, Option("-n", "--num-candidates", help="Number of candidates that are generated per line.")
+    ] = 1024,
+    language: Annotated[str, Option(help="Language for syllable counting with pyphen.")] = "en_US",
+    data_dir: Annotated[Path, Option(help="Folder with the rhyme dictionaries and the NMF file.")] = DATA_DIR,
 ):
-    line_lengths = "11-6-8-11-6-8"
-    rhyme_scheme = "A-B-A-B-C-B"
-    prompt = "An old, silent"
-    topic = "art"
-    model_name = "openai-community/gpt2"
-
+    """Generate a poem with a given rhyme scheme and number of syllables per line."""
     line_lengths = [int(length) for length in line_lengths.split("-")]
     rhyme_scheme = rhyme_scheme.split("-")
 
     rhymer = Rhymer(
-        f_word2rhyme=DATA_DIR / "rhymeDictionary_en.pickle",
-        f_rhyme2word=DATA_DIR / "rhymeDictionary_inv_en.pickle",
-        # The NMF vocabulary is a list of common words, which make better rhyme words than rare ones.
-        allowed_words=pickle.loads((DATA_DIR / "nmf_en_d100_vocab.pickle").read_bytes())["vocab"],
+        f_word2rhyme=data_dir / "rhymeDictionary_en.pickle",
+        f_rhyme2word=data_dir / "rhymeDictionary_inv_en.pickle",
+        # The NMF vocabulary is a list of common words, which make better rhyme words than rare/random ones
+        allowed_words=pickle.loads((data_dir / "nmf_en_d100_vocab.pickle").read_bytes())["vocab"],
     )
 
     model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto")
@@ -93,7 +60,7 @@ def main(
 
     sentence_trf = SentenceTransformer("all-MiniLM-L6-v2", model_kwargs={"torch_dtype": "bfloat16"})
 
-    # Define metric weights
+    # Define metric weights. I found these weights to work well with the default parametmers
     metric_weights = {
         LineNLLMetric.name: 0.2,
         PoemNLLMetric.name: 0.1,
@@ -140,7 +107,7 @@ def main(
                 verbose=False,
                 custom_name="last_line_semantic_similarity",
             ),
-            SyllableCountMetric(language="en_US", line_lengths=line_lengths),
+            SyllableCountMetric(language=language, line_lengths=line_lengths),
         ],
         score_normalizer=MinMaxNormalizer(),
         score_aggregator=MeanAggregator(weights=metric_weights, mean_type="harmonic", use_norm_scores=True),
@@ -153,10 +120,10 @@ def main(
         combined_metrics=metrics,
         line_lengths=line_lengths,
         rhyme_scheme=rhyme_scheme,
-        num_candidates=1024,
-        language="en_US",
+        num_candidates=num_candidates,
+        language=language,
         verbose=True,
-        nmf_file=DATA_DIR / "nmf_en_d100_vocab.pickle" if topic else None,
+        nmf_file=data_dir / "nmf_en_d100_vocab.pickle" if topic else None,
     )
 
     print(f"Poem for prompt: '{prompt}' and topic: '{topic}'")
@@ -175,4 +142,4 @@ def main(
 
 
 if __name__ == "__main__":
-    main()
+    typer.run(main)
