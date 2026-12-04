@@ -4,7 +4,8 @@
 [![codecov](https://codecov.io/gh/BramVanroy/poetry-generation/branch/main/graph/badge.svg)](https://codecov.io/gh/BramVanroy/poetry-generation)
 [![Docs](https://github.com/BramVanroy/poetry-generation/actions/workflows/docs.yml/badge.svg)](https://bramvanroy.github.io/poetry-generation/)
 
-Generating rhyming poetry with language models, without asking the model to write a poem. This project is a work in progress.
+Generating rhyming poetry with language models, without asking the model to write a poem, by force-decoding certain tokens and forbidding others,
+and by scoring generated lines on a number of criteria.
 
 ## Example
 
