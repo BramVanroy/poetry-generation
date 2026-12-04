@@ -35,6 +35,6 @@ jobs:
           files: coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: py${{ matrix.python-version }}
-          # Dependabot and fork PRs have no access to the token.
-          fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true }}
+          # Pull requests from forks have no access to the token.
+          fail_ci_if_error: ${{ github.event.pull_request.head.repo.fork != true }}
 
