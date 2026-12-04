@@ -67,7 +67,6 @@ class Poet:
     model_init_kwargs: dict = field(default_factory=dict)
     tokenizer_init_kwargs: dict = field(default_factory=dict)
     model: PreTrainedModel = field(init=False)
-    scheme2words: dict[str, set[str]] = field(init=False)
     chosen_rhyme_words: dict[str, set[str]] = field(init=False)
     prior_processors: dict[str, InfusePriorLogits] = field(init=False, default_factory=dict)
     syllable_metric: SyllableCountMetric = field(init=False)
@@ -103,7 +102,6 @@ class Poet:
             )
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        self.scheme2words = {letter: set() for letter in self.rhyme_scheme}
         self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
         self._initial_batch_size = self.batch_size
 
@@ -266,7 +264,6 @@ class Poet:
         if self.verbose:
             print(f"Choosing best line for line {line_idx}...")
         rhyme_letter = self.rhyme_scheme[line_idx]
-        rhyme_words = self.scheme2words[rhyme_letter]
         # Leave out lines that end on a weak word (such as "the") or on a word fragment, unless no line is left.
         line_candidates = [
             line
@@ -286,10 +283,6 @@ class Poet:
         cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
 
         best_line = cand_scores[0][0]
-
-        if not self.scheme2words[rhyme_letter]:
-            rhyme_words = self.rhymer.get_rhyming_words(best_line.split()[-1].strip().lower())
-            self.scheme2words[rhyme_letter] = set(rhyme_words)
 
         # Add last word to the rhyme words for this letter
         self.chosen_rhyme_words[rhyme_letter].add(best_line.split()[-1].strip().lower())

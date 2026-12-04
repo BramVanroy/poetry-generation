@@ -83,7 +83,7 @@ def test_poet_chooses_the_best_line_in_both_directions(
     poet = Poet(
         model_or_model_name=tiny_model(),
         tokenizer=tiny_tokenizer(),
-        rhymer=SimpleNamespace(get_rhyming_words=lambda word: [word]),
+        rhymer=SimpleNamespace(),
         combined_metrics=MetricCombinator([LineLengthMetric()], aggregator, normalizer),
     )
     assert poet.choose_best_line(["art", "some longer art", "my art"], 0, None) == "some longer art"
@@ -112,7 +112,7 @@ def test_weak_line_ends_lose_from_strong_ones(candidates: list[str], expected: s
     poet = Poet(
         model_or_model_name=tiny_model(),
         tokenizer=tiny_tokenizer(),
-        rhymer=SimpleNamespace(get_rhyming_words=lambda word: [word]),
+        rhymer=SimpleNamespace(),
         combined_metrics=MetricCombinator([LineLengthMetric()], SimpleAggregator()),
     )
     assert poet.choose_best_line(candidates, 0, None) == expected

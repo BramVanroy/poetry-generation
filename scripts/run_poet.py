@@ -39,21 +39,16 @@ def main(
         int, Option("-n", "--num-candidates", help="Number of candidates that are generated per line.")
     ] = 1024,
     language: Annotated[str, Option(help="Language for syllable counting with pyphen.")] = "en_US",
-    data_dir: Annotated[Path, Option(help="Folder with the rhyme dictionaries.")] = DATA_DIR,
     nmf_file: Annotated[
-        Path, Option(help="NMF file from build_nmf.py. Its vocabulary also limits the rhyme words.")
+        Path, Option(help="NMF file from build_nmf.py. Needed for a topic. Its words also limit the rhyme words.")
     ] = DATA_DIR / "nmf_en_d100_vocab.pickle",
 ):
     """Generate a poem with a given rhyme scheme and number of syllables per line."""
     line_lengths = [int(length) for length in line_lengths.split("-")]
     rhyme_scheme = rhyme_scheme.split("-")
 
-    rhymer = Rhymer(
-        f_word2rhyme=data_dir / "rhymeDictionary_en.pickle",
-        f_rhyme2word=data_dir / "rhymeDictionary_inv_en.pickle",
-        # The NMF vocabulary is a list of common words, which make better rhyme words than rare/random ones
-        allowed_words=pickle.loads(nmf_file.read_bytes())["vocab"],
-    )
+    # The NMF vocabulary is a list of common words, which make better rhyme words than rare ones.
+    rhymer = Rhymer(allowed_words=pickle.loads(nmf_file.read_bytes())["vocab"] if nmf_file.exists() else None)
 
     model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto")
 

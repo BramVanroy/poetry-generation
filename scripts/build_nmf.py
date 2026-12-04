@@ -40,7 +40,7 @@ def main(
 ):
     pfin = Path(dataset_name_or_file)
 
-    if pfin.exists() and pfin.is_file():
+    if pfin.is_file():
         ds = load_dataset("text", data_files={"train": [str(pfin.resolve())]})
     else:
         ds = load_dataset(dataset_name_or_file, dataset_config)
@@ -50,7 +50,6 @@ def main(
     ds = ds["train"]
     ds = ds.select_columns(["text"])
 
-    # Step 1: Preprocessing (remove HTML tags, punctuation, numbers, and stopwords)
     custom_filters = [strip_tags, strip_punctuation, strip_numeric, remove_stopwords]
     if do_lower:
         custom_filters = [lambda x: x.lower(), *custom_filters]
@@ -62,17 +61,14 @@ def main(
 
     preprocessed_docs = KeyDataset(ds, "processed_tokens")
 
-    # Step 2: Create a Dictionary and Term-Document Matrix
     print("Creating and filtering dictionary...")
     dictionary = corpora.Dictionary(preprocessed_docs)
     dictionary.filter_extremes(keep_n=vocab_size)
     corpus = [dictionary.doc2bow(doc) for doc in tqdm(preprocessed_docs, desc="Creating corpus (doc2bow)", unit="doc")]
 
-    # Step 3: Train NMF
     print("Training NMF model...")
     nmf_model = models.Nmf(corpus, num_topics=num_topics, id2word=dictionary)
 
-    # Step 4: Inspect Topics
     print("Model trained!")
     print("Some examples...")
     for topic_id, topic_terms in nmf_model.show_topics(num_topics=5, num_words=5, formatted=False):
