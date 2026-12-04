@@ -97,6 +97,7 @@ def main(
     metric_weights = {
         LineNLLMetric.name: 0.2,
         PoemNLLMetric.name: 0.1,
+        "last_word_nll": 0.3,
         RhymeMetric.name: 0.4,
         "last_line_semantic_similarity": 0.15,
         "full_semantic_similarity": 0.15,
@@ -112,6 +113,12 @@ def main(
             PoemNLLMetric(
                 model=model,
                 tokenizer=tokenizer,
+            ),
+            PoemNLLMetric(
+                model=model,
+                tokenizer=tokenizer,
+                last_word_only=True,
+                custom_name="last_word_nll",
             ),
             RhymeMetric(
                 rhymer=rhymer,

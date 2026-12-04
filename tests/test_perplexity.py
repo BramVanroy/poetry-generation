@@ -43,3 +43,11 @@ def test_scores_are_floats_that_can_be_normalized_and_averaged(metric_cls: type[
     assert [score.value for score in scores] == pytest.approx(expected)
     assert all(score.norm_value is not None for score in ZScoreNormalizer()(scores))
     assert MeanAggregator(mean_type="arithmetic")([scores[0]]) == pytest.approx(-expected[0])
+
+
+def test_last_word_only_scores_the_surprisal_of_the_last_word():
+    metric = PoemNLLMetric(model=FakeModel(), tokenizer=FakeTokenizer(), last_word_only=True)
+
+    assert [score.value for score in metric.batch_score(["1 1 2", "2 2 1"])] == pytest.approx(
+        [math.log(4), math.log(2)]
+    )
