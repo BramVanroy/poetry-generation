@@ -7,22 +7,22 @@ A poem is written one line at a time. The rhyme scheme sets the number of lines:
 1. Prompt. The model gets the poem so far as one piece of text, with spaces between the lines. For the first line, the prompt is the start of that line.
 2. Candidates. The model writes many possible lines at once (1024 by default, set with `-n`), by sampling.
 3. Rules during generation. While the model writes, these rules change which next word it can pick:
-   - A line stops as soon as it has the required number of syllables. Words that go over the limit are cut off.
-   - A line cannot start with punctuation. From the second line on, it also cannot start in the middle of a word.
-   - The topic nudges the model towards words of that topic, such as "painting" for "art". This only happens when the model is unsure about the next word, so that the text stays fluent.
-   - If the line has to rhyme with an earlier line, then near the end of the line only rhyming words are allowed. For example, after a line that ends on "night", the last word must be a word such as "light" or "sight". The rhyme words come from the CMU pronouncing dictionary (American English) and are limited to common words.
+    - A line stops as soon as it has the required number of syllables. Words that go over the limit are cut off.
+    - A line cannot start with punctuation. From the second line on, it also cannot start in the middle of a word.
+    - The topic nudges the model towards words of that topic, such as "painting" for "art". This only happens when the model is unsure about the next word, so that the text stays fluent.
+    - If the line has to rhyme with an earlier line, then near the end of the line only rhyming words are allowed. For example, after a line that ends on "night", the last word must be a word such as "light" or "sight". The rhyme words come from the CMU pronouncing dictionary (American English) and are limited to common words.
 4. Filter. Candidates that end on a weak word (such as "the", "of" or "and") or on a broken word are removed, unless no candidate is left.
 5. Scores. Every candidate gets a score for each of these:
-   - How natural the line is for the model, on its own and as part of the poem.
-   - How natural its last word is after the rest of the poem. Forced rhyme words often sound odd, so this score helps to pick rhymes that fit.
-   - Whether it rhymes when it has to. The first line of a rhyme pair scores higher if its last word has many rhyming words, so that the next line can rhyme more easily.
-   - How close the meaning is to the poem so far and to the line before it.
-   - How close the number of syllables is to the goal.
+    - How natural the line is for the model, on its own and as part of the poem.
+    - How natural its last word is after the rest of the poem. Forced rhyme words often sound odd, so this score helps to pick rhymes that fit.
+    - Whether it rhymes when it has to. The first line of a rhyme pair scores higher if its last word has many rhyming words, so that the next line can rhyme more easily.
+    - How close the meaning is to the poem so far and to the line before it.
+    - How close the number of syllables is to the goal.
 6. Choice. The scores are scaled to the same range and combined with weights (set in `run_poet.py`). The candidate with the best total becomes the line.
 
 Then the next line starts at step 1, with the new line added to the prompt.
 
-## Settings that matter
+## Settings
 
 | Setting | Where | Effect |
 | --- | --- | --- |
