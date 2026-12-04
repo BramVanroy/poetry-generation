@@ -12,7 +12,14 @@ Generating rhyming poetry with language models. The model never gets an instruct
 
 ## Development
 
---8<-- "README.md:development"
+| Command | What it does |
+| --- | --- |
+| `make test` | Run tests and doctests with coverage |
+| `make quality` | Lint and format checks (no changes) |
+| `make style` | Auto-fix lint issues and reformat |
+| `make docs` | Live preview of the documentation |
+
+The version number comes from git tags such as `v1.2.3`.
 
 ## Credits
 
