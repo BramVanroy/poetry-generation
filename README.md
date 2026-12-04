@@ -1,27 +1,23 @@
-# Poetry Generation
+# Poetry generation *without prompting for it*
+
+Generating rhyming poetry with language models, without asking the model to write a poem, by force-decoding certain tokens and forbidding others,
+and by scoring generated lines on a number of criteria.
 
 [![CI](https://github.com/BramVanroy/poetry-generation/actions/workflows/ci.yml/badge.svg)](https://github.com/BramVanroy/poetry-generation/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/BramVanroy/poetry-generation/branch/main/graph/badge.svg)](https://codecov.io/gh/BramVanroy/poetry-generation)
 [![Docs](https://github.com/BramVanroy/poetry-generation/actions/workflows/docs.yml/badge.svg)](https://bramvanroy.github.io/poetry-generation/)
 
-Generating rhyming poetry with language models, without asking the model to write a poem, by force-decoding certain tokens and forbidding others,
-and by scoring generated lines on a number of criteria.
-
-## Example
-
 <!-- --8<-- [start:example] -->
-A poem from `run_poet.py` with the prompt "An old, silent", no topic, the line lengths 11-6-8-11-6-8 and the rhyme scheme A-B-A-B-C-B (32 candidates per line):
-
-```text
+```
 An old, silent man was standing at attention.
 He waved his hand in front
 of him and began to mention
 details he hadn't heard before – the hunt
 that had taken place
-two hundred years ago with such blunt
+two hundred years ago with such blunt*
 ```
 
-The lines rhyme as the scheme asks: "attention" rhymes with "mention", and "front" with "hunt" and "blunt". The poems are not always this good: forced rhyme words can sound odd.
+*A poem from `run_poet.py` with the prompt "An old, silent", no topic, the line lengths 11-6-8-11-6-8 and the rhyme scheme A-B-A-B-C-B (32 candidates per line)*
 <!-- --8<-- [end:example] -->
 
 ## Documentation
