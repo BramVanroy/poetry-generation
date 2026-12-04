@@ -10,6 +10,12 @@ edit_uri: edit/main/docs/
 strict: true
 
 # Material for MkDocs theme configuration. See https://squidfunk.github.io/mkdocs-material/
+# Build tooling that lives in docs/ but must not be published as pages.
+exclude_docs: |
+  hooks.py
+  __pycache__/
+  templates/
+
 theme:
   name: material
   features:
@@ -64,6 +70,8 @@ plugins:
       resolve_closest: true
   # Generates API reference pages from Python objects and docstrings
   - mkdocstrings:
+      # Custom mkdocstrings templates: link API objects to their source on GitHub.
+      custom_templates: docs/templates
       handlers:
         python:
           # Source roots used to import project modules
@@ -73,7 +81,7 @@ plugins:
             docstring_style: google
             # Include all modules in the package
             show_submodules: true
-            # Show the source code of each documented object
+            # Show a link to the source code for each documented object
             show_source: true
             # Render the object name as the page heading
             show_root_heading: true
@@ -121,6 +129,10 @@ markdown_extensions:
   - toc:
       # Appends a permalink icon to each heading for easy linking
       permalink: true
+
+# Post-process rendered pages: clean doctest examples and point source links to GitHub
+hooks:
+  - docs/hooks.py
 
 # Navigation structure for the generated docs site
 nav:

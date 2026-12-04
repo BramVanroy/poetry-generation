@@ -17,4 +17,3 @@
 - The rhyme step works best with GPT-2 style models. It only uses rhyme words that the tokenizer keeps as one token, and it finds word starts by the space marker of GPT-2 tokenizers.
 - Forced rhyme words can sound unnatural. The score for a natural last word helps, but does not always prevent it.
 - A topic must be one word from the vocabulary of the topic model.
-
