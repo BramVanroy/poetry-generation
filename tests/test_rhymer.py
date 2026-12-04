@@ -95,3 +95,15 @@ def test_get_rhyming_words_does_not_change_custom_data():
     assert rhymer.custom_word2rhyme == {"farm": ("arm",)}
     assert rhymer.custom_rhyme2words == {"arm": ["madame"]}
     assert rhymer.get_rhyming_words("farm") == first
+
+
+def test_strict_rhymes_match_from_the_last_stressed_vowel():
+    assert Rhymer.rhymes("older", "shoulder")
+    assert not Rhymer.rhymes("gallery", "history")
+    assert not Rhymer.rhymes("night", "night")
+
+
+def test_rhyme_options_are_allowed_strict_rhymes():
+    rhymer = Rhymer(allowed_words={"night", "light", "bright", "the", "rite"})
+
+    assert rhymer.get_rhyme_options("night") == ["bright", "light", "rite"]

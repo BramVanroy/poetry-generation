@@ -10,17 +10,20 @@ class NoStartPunctLogits(LogitsProcessor):
         tokenizer: PreTrainedTokenizer,
         prompt_length: int,
         prefix_space="Ġ",  # GPT2-like tokenizers use this prefix for subword tokens
+        require_word_start: bool = False,
         *args,
         **kwargs,
     ):
         """Initialize the processor, which prevents the first generated token after the prompt from starting with
-        punctuation.
+        punctuation. With `require_word_start`, it must also start a new word, so that a line cannot continue the last
+        word of the prompt.
 
         Args:
             tokenizer: Pretrained tokenizer. Must have a `vocab` attribute.
             prompt_length: Length of the prompt (i.e. the poem up to this poem) as measured by no. subword tokens.
             prefix_space (str): Prefix that the tokenizer puts on tokens that start a word. It is stripped before checking
                 whether a token starts with punctuation.
+            require_word_start: Whether the first generated token must start with `prefix_space`.
             *args (Any): Additional args to pass to the superclass.
             **kwargs (Any): Additional kwargs to pass to the superclass.
 
@@ -39,6 +42,7 @@ class NoStartPunctLogits(LogitsProcessor):
                     token_id
                     for token, token_id in self.tokenizer.vocab.items()
                     if token.lstrip(self.prefix_space).startswith(tuple(string.punctuation))
+                    or (require_word_start and not token.startswith(self.prefix_space))
                 ]
             )
         except Exception as err:

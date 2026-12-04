@@ -1,3 +1,6 @@
+import pickle
+from pathlib import Path
+
 from sentence_transformers import SentenceTransformer
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -13,6 +16,8 @@ from poetry_gen.metrics import (
 from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def main(
@@ -74,8 +79,10 @@ def main(
     rhyme_scheme = rhyme_scheme.split("-")
 
     rhymer = Rhymer(
-        f_word2rhyme=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_en.pickle",
-        f_rhyme2word=r"/home/local/vanroy/poetry-generation/data/rhymeDictionary_inv_en.pickle",
+        f_word2rhyme=DATA_DIR / "rhymeDictionary_en.pickle",
+        f_rhyme2word=DATA_DIR / "rhymeDictionary_inv_en.pickle",
+        # The NMF vocabulary is a list of common words, which make better rhyme words than rare ones.
+        allowed_words=pickle.loads((DATA_DIR / "nmf_en_d100_vocab.pickle").read_bytes())["vocab"],
     )
 
     model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto")
@@ -142,7 +149,7 @@ def main(
         num_candidates=1024,
         language="en_US",
         verbose=True,
-        nmf_file="/home/local/vanroy/poetry-generation/data/nmf_en_d100_vocab.pickle" if topic else None,
+        nmf_file=DATA_DIR / "nmf_en_d100_vocab.pickle" if topic else None,
     )
 
     print(f"Poem for prompt: '{prompt}' and topic: '{topic}'")

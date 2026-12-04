@@ -76,10 +76,8 @@ class LineSemSimMetric(Metric):
         ):
             batch = lines[batch_idx : batch_idx + self.batch_size]
             embeddings = self.model.encode(batch)
-            # Calculate similarity: matrix of bs x bs
-            batch_sims = self.model.similarity(embeddings, [target_embedding] * len(batch))
-            batch_sims = batch_sims[0, :].tolist()
-            # Extract similarity of each line to target
-            sims.extend(batch_sims)
+            # Matrix of len(batch) x 1: the similarity of each line to the target
+            batch_sims = self.model.similarity(embeddings, [target_embedding])
+            sims.extend(batch_sims[:, 0].tolist())
 
         return [self.add_score(sim) for sim in sims]

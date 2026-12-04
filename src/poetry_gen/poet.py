@@ -18,9 +18,10 @@ from poetry_gen.poem import Poem
 from poetry_gen.processors.disable_eos import DisableEosLogits
 from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
+from poetry_gen.processors.rhyme_bias_logits import RhymeBiasLogitsProcessor
 from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
-from poetry_gen.rhymer import Rhymer
-from poetry_gen.utils import auto_batch_size_reduction, naive_count_syllables
+from poetry_gen.rhymer import Rhymer, cmu_rhyme_keys
+from poetry_gen.utils import WEAK_LINE_END_WORDS, auto_batch_size_reduction, naive_count_syllables
 
 
 @dataclass
@@ -68,6 +69,7 @@ class Poet:
     model: PreTrainedModel = field(init=False)
     scheme2words: dict[str, set[str]] = field(init=False)
     chosen_rhyme_words: dict[str, set[str]] = field(init=False)
+    prior_processors: dict[str, InfusePriorLogits] = field(init=False, default_factory=dict)
     syllable_metric: SyllableCountMetric = field(init=False)
 
     def __post_init__(self):
@@ -125,21 +127,24 @@ class Poet:
         line_idx: int,
         syll_len: int,
         topic: str | None = None,
+        rhyme_words: list[str] | None = None,
         only_return_generation: bool = True,
         **gen_kwargs,
     ) -> list[str]:
         """Generate candidates for one line. Candidates that are too long lose words at the end until they fit.
+        Whitespace inside a candidate becomes a single space.
 
         Args:
             prompt: Text that the line continues.
             line_idx: Index of the line in the poem.
             syll_len: Maximum number of syllables of a candidate.
             topic: Topic that steers the generation. Requires `nmf_file`.
+            rhyme_words: Words that the line has to end on. If None or empty, the end of the line is free.
             only_return_generation: Whether to leave the prompt out of the candidates.
             **gen_kwargs (Any): Keyword arguments for the `generate` call of the model.
 
         Returns:
-            The unique, non-empty candidates.
+            The unique, non-empty candidates, in the order of generation.
 
         Raises:
             ValueError: If a topic is given without an `nmf_file`.
@@ -155,13 +160,24 @@ class Poet:
         if topic:
             if not self.nmf_file:
                 raise ValueError("If a topic is provided, an NMF file must be provided in initialization as well.")
-            else:
-                prior_processor = InfusePriorLogits.from_nmf(
+            if topic not in self.prior_processors:
+                self.prior_processors[topic] = InfusePriorLogits.from_nmf(
                     self.nmf_file,
                     tokenizer_or_name=self.tokenizer,
                     topic=topic,
                     verbose=False,
                 )
+            prior_processor = self.prior_processors[topic]
+
+        rhyme_processor = None
+        if rhyme_words:
+            rhyme_processor = RhymeBiasLogitsProcessor(
+                tokenizer=self.tokenizer,
+                syllable_metric=self.syllable_metric,
+                rhyme_words=rhyme_words,
+                line_len_goal=syll_len,
+                prompt_length=len(self.tokenizer(prompt).input_ids),
+            )
 
         for batch_idx in trange(
             0, len(prompt_batched), self.batch_size, disable=not self.verbose, desc="Generating lines", leave=False
@@ -183,12 +199,16 @@ class Poet:
             no_punctstart_constraint = NoStartPunctLogits(
                 tokenizer=self.tokenizer,
                 prompt_length=encoded.input_ids.shape[-1],
+                require_word_start=line_idx > 0,
             )
 
             if prior_processor is not None:
                 logits_processor.append(prior_processor)
 
             logits_processor.append(no_punctstart_constraint)
+            if rhyme_processor is not None:
+                # Last in the list, because it has to overrule DisableEosLogits after the rhyme word.
+                logits_processor.append(rhyme_processor)
             logits_processor = LogitsProcessorList(logits_processor)
 
             generated = self.model.generate(
@@ -218,8 +238,7 @@ class Poet:
 
             lines.extend(trimmed_lines)
 
-        lines = list({line.strip() for line in lines if line.strip()})
-        return lines
+        return [line for line in dict.fromkeys(" ".join(line.split()) for line in lines) if line]
 
     def _verify_init_prompt(self, prompt: str) -> int:
         """Count how many syllables the first line still needs after the prompt.
@@ -248,6 +267,12 @@ class Poet:
             print(f"Choosing best line for line {line_idx}...")
         rhyme_letter = self.rhyme_scheme[line_idx]
         rhyme_words = self.scheme2words[rhyme_letter]
+        # Leave out lines that end on a weak word (such as "the") or on a word fragment, unless no line is left.
+        line_candidates = [
+            line
+            for line in line_candidates
+            if (word := Rhymer.last_word(line)) not in WEAK_LINE_END_WORDS and word in cmu_rhyme_keys()[0]
+        ] or line_candidates
 
         scores = self.combined_metrics.batch_score(line_candidates, past_lines=past_lines)
 
@@ -293,6 +318,7 @@ class Poet:
             The poem as a string with one line of text per poem line.
         """
         gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
+        self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
 
         # Complete the first line
         if self.verbose:
@@ -315,8 +341,15 @@ class Poet:
 
             poem_so_far = " ".join(best_lines)
             syll_len = self.line_lengths[line_idx]
+            first_rhyme_idx = self.rhyme_scheme.index(self.rhyme_scheme[line_idx])
+            rhyme_words = None
+            if first_rhyme_idx < line_idx:
+                options = self.rhymer.get_rhyme_options(Rhymer.last_word(best_lines[first_rhyme_idx]))
+                rhyme_words = [
+                    word for word in options if word not in self.chosen_rhyme_words[self.rhyme_scheme[line_idx]]
+                ]
             line_cands = self._generate_line_candidates(
-                poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, **gen_kwargs
+                poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, rhyme_words=rhyme_words, **gen_kwargs
             )
             best_line = self.choose_best_line(line_cands, line_idx, past_lines)
             best_lines.append(best_line)

@@ -62,6 +62,7 @@ class InfusePriorLogits(LogitsProcessor):
         topic: str,
         vocab_size: int | None = None,
         entropy_threshold: float = 2.7,
+        floor: float = 1e-5,
         verbose: bool = False,
     ):
         """Build an InfusePriorLogits processor from a Non-negative Matrix Factorization (NMF) file. This file must
@@ -70,8 +71,9 @@ class InfusePriorLogits(LogitsProcessor):
         The topic is a word from the vocabulary for which the prior is to be infused. The prior will automatically
         be extracted from the NMF, i.e. the column for which the given topic has the highest occurrence. The topic
         must be in the vocabulary. For compatibility with the subword tokenization, the vocabulary will be tokenized
-        with the tokenizer and the prior will be infused for each first subword of the vocabulary. In case of overlap
-        between subwords, the last prior will be used.
+        with the tokenizer, with and without a leading space. A token gets the mean prior of the words that start
+        with it. Every word, and every token that starts no word, gets at least the prior `floor`, so that the
+        prior favours topic words without blocking other tokens.
 
         Args:
             nmf_file: The path to the NMF file. Must be a pickle file that contains `nmf` (list of lists) and
@@ -82,6 +84,7 @@ class InfusePriorLogits(LogitsProcessor):
                 the tokenizer.
             entropy_threshold: The threshold for the entropy of the token probabilities. If the entropy (in nats) is at
                 or above this threshold, the prior will be infused.
+            floor: Lowest prior of a word or token.
             verbose: If True, print a message when the prior is infused.
 
         Returns:
@@ -146,16 +149,14 @@ class InfusePriorLogits(LogitsProcessor):
                 " This is currently not implemented."
             )
 
-        # Create a prior for each FIRST subword of the vocabulary
-        subword_prior = torch.zeros(tokenizer_vocab_len, dtype=torch.float32)
+        full_word_prior = full_word_prior.clamp(min=floor)
+        prior_sum = torch.zeros(tokenizer_vocab_len, dtype=torch.float32)
+        num_words = torch.zeros(tokenizer_vocab_len, dtype=torch.float32)
         for idx, word in enumerate(vocab):
-            # Note that this may override the prior for the same subword, so we only use the last one...
-            first_token_id = tokenizer.encode(word, add_special_tokens=False)[0]
-            # print(first_token_id, tokenizer.decode([first_token_id]))
-            subword_prior[first_token_id] = full_word_prior[idx]
-
-            first_token_id_space = tokenizer.encode(f" {word}", add_special_tokens=False)[0]
-            subword_prior[first_token_id_space] = full_word_prior[idx]
+            for token_id in {tokenizer.encode(text, add_special_tokens=False)[0] for text in (word, f" {word}")}:
+                prior_sum[token_id] += full_word_prior[idx]
+                num_words[token_id] += 1
+        subword_prior = torch.where(num_words > 0, prior_sum / num_words.clamp(min=1), floor)
 
         return cls(
             subword_prior,

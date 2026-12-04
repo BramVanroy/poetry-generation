@@ -1,4 +1,3 @@
-import string
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -30,25 +29,20 @@ class RhymeMetric(Metric):
             past_lines: The best lines of the poem so far.
 
         Returns:
-            The rhyme score or None if the word to rhyme with or the current word is not in the rhyme dictionary.
+            The rhyme score, or None for the first line of its letter.
         """
         if not past_lines:
             return None
         curr_line_idx = len(past_lines)
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
 
-        # If it is the first time a rhyme occurs, we can't calculate the score
         first_rhyme_idx = self.rhyme_scheme.index(curr_rhyme_letter)
         is_first_rhyme = curr_line_idx == first_rhyme_idx
 
         if is_first_rhyme:
             score = None
         else:
-            prev_rhyme_word = past_lines[first_rhyme_idx].split()[-1].strip(string.punctuation)
-            valid_rhyme_opts = set(self.rhymer.get_rhyming_words(prev_rhyme_word))
-            last_word = line.split()[-1].strip(string.punctuation)
-
-            score = 1.0 if last_word in valid_rhyme_opts else 0.0
+            score = float(Rhymer.rhymes(Rhymer.last_word(past_lines[first_rhyme_idx]), Rhymer.last_word(line)))
 
         return self.add_score(score)
 

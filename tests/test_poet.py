@@ -11,6 +11,7 @@ from poetry_gen.metrics.aggregator import SimpleAggregator
 from poetry_gen.metrics.base import Metric, Score
 from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
+from poetry_gen.rhymer import Rhymer
 
 
 def tiny_model() -> GPT2LMHeadModel:
@@ -86,3 +87,53 @@ def test_poet_chooses_the_best_line_in_both_directions(
         combined_metrics=MetricCombinator([LineLengthMetric()], aggregator, normalizer),
     )
     assert poet.choose_best_line(["art", "some longer art", "my art"], 0, None) == "some longer art"
+
+
+def test_candidates_have_single_spaces_and_keep_their_order(monkeypatch: pytest.MonkeyPatch):
+    decoded = ["  zebra\n\nart ", "art  art", "zebra art", "art art"]
+    poet = Poet(
+        model_or_model_name=tiny_model(),
+        tokenizer=tiny_tokenizer(),
+        rhymer=SimpleNamespace(),
+        combined_metrics=combinator(),
+        num_candidates=len(decoded),
+        batch_size=len(decoded),
+    )
+    monkeypatch.setattr(poet.tokenizer, "batch_decode", lambda *args, **kwargs: decoded)
+
+    assert poet._generate_line_candidates("art", line_idx=1, syll_len=7, max_new_tokens=1) == ["zebra art", "art art"]
+
+
+@pytest.mark.parametrize(
+    ("candidates", "expected"),
+    [(["at the end of the", "my art"], "my art"), (["a very long ornam", "my art !"], "my art !")],
+)
+def test_weak_line_ends_lose_from_strong_ones(candidates: list[str], expected: str):
+    poet = Poet(
+        model_or_model_name=tiny_model(),
+        tokenizer=tiny_tokenizer(),
+        rhymer=SimpleNamespace(get_rhyming_words=lambda word: [word]),
+        combined_metrics=MetricCombinator([LineLengthMetric()], SimpleAggregator()),
+    )
+    assert poet.choose_best_line(candidates, 0, None) == expected
+
+
+def test_later_line_of_a_rhyme_group_gets_the_unused_rhyme_options(monkeypatch: pytest.MonkeyPatch):
+    poet = Poet(
+        model_or_model_name=tiny_model(),
+        tokenizer=tiny_tokenizer(),
+        rhymer=Rhymer(allowed_words={"farm", "harm", "alarm", "charm"}),
+        combined_metrics=MetricCombinator([LineLengthMetric()], SimpleAggregator()),
+        rhyme_scheme="ABAA",
+    )
+    lines = iter(["Down on the Farm.", "a house", "she raised the alarm", "no harm"])
+    received = []
+
+    def generate(prompt, *, rhyme_words=None, **kwargs):
+        received.append(rhyme_words)
+        return [next(lines)]
+
+    monkeypatch.setattr(poet, "_generate_line_candidates", generate)
+    poet.generate_poem("Down")
+
+    assert received == [None, None, ["alarm", "charm", "harm"], ["charm", "harm"]]

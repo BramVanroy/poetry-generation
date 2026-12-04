@@ -4,6 +4,14 @@ from enum import StrEnum
 
 import torch
 
+# Words that rarely end a line of verse, because they belong with the word that follows them.
+WEAK_LINE_END_WORDS = frozenset(
+    "a an the this these those my your his its our their no every each some any of to in on at by for with from as"  # noqa: SIM905
+    " into onto upon about over under than like and or but nor so yet if that which who whom whose when where while"
+    " because although though is are was were been being am do does did have has had will would shall should can"
+    " could may might must i he she we they not".split()
+)
+
 
 class PromptLengthClassification(StrEnum):
     Incomplete = "incomplete"

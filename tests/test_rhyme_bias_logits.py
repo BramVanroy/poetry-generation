@@ -2,27 +2,37 @@ from types import SimpleNamespace
 
 import torch
 
+from poetry_gen.metrics import SyllableCountMetric
 from poetry_gen.processors.rhyme_bias_logits import RhymeBiasLogitsProcessor
-from poetry_gen.rhymer import Rhymer
+
+VOCAB = {"<eos>": 0, "Ġlight": 1, "Ġdelight": 2, "Ġthe": 3, "Ġwalked": 4, "Ġhome": 5}
+ID2TOKEN = {token_id: token for token, token_id in VOCAB.items()}
 
 
-def test_rhyme_words_are_biased():
-    vocab = {"alarm": 1, " alarm": 2}
-    tokenizer = SimpleNamespace(pad_token_id=0, encode=lambda text, add_special_tokens: [vocab.get(text, 3)])
+def allowed_after(input_ids: list[int], goal: int) -> list[int]:
+    tokenizer = SimpleNamespace(
+        eos_token_id=0,
+        get_vocab=lambda: VOCAB,
+        encode=lambda text, add_special_tokens: [VOCAB[text.replace(" ", "Ġ")]],
+        decode=lambda ids, skip_special_tokens: "".join(ID2TOKEN[int(i)] for i in ids).replace("Ġ", " "),
+    )
     processor = RhymeBiasLogitsProcessor(
         tokenizer=tokenizer,
-        rhyme_scheme=["A", "A"],
-        strength=2.0,
-        max_rhyme_candidates_to_bias=1,
-        verbose=False,
-        current_line_idx=1,
-        current_rhyme_letter="A",
-        past_lines_list=["Down on the farm."],
-        chosen_rhyme_words={"A": {"farm"}},
-        rhymer_instance=Rhymer(),
+        syllable_metric=SyllableCountMetric(),
+        rhyme_words=["light", "delight"],
+        line_len_goal=goal,
+        prompt_length=1,
     )
+    scores = processor(torch.tensor([input_ids]), torch.zeros(1, len(VOCAB)))
+    return torch.isfinite(scores[0]).nonzero().flatten().tolist()
 
-    scores = processor(torch.tensor([[4]]), torch.zeros(1, 5))
 
-    assert processor.rhyming_token_sequences == [[1], [2]]
-    assert scores.tolist() == [[0.0, 2.0, 2.0, 0.0, 0.0]]
+def test_last_syllables_are_rhyme_words_or_words_of_one_syllable():
+    # After the prompt token: "walked home" has 2 of 3 syllables, "walked" has 1 of 3.
+    assert allowed_after([3, 4, 5], goal=3) == [1]
+    assert allowed_after([3, 4], goal=3) == [1, 2, 3, 4, 5]
+    assert allowed_after([3, 4], goal=5) == [0, 1, 2, 3, 4, 5]
+
+
+def test_sequence_ends_after_a_rhyme_word_that_completes_the_line():
+    assert allowed_after([3, 4, 5, 1], goal=3) == [0]
