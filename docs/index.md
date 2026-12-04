@@ -23,4 +23,4 @@ The version number comes from git tags such as `v1.2.3`.
 
 ## Credits
 
-The default topic model was trained on [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) (ODC-By 1.0). The idea of steering poems with an NMF topic model comes from [Automatic Poetry Generation from Prosaic Text](https://aclanthology.org/2020.acl-main.223/) by Tim Van de Cruys (ACL 2020).
+The default topic model was trained on [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) (ODC-By 1.0).
