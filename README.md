@@ -1,6 +1,14 @@
 # Poetry Generation
 
+[![CI](https://github.com/BramVanroy/poetry-generation/actions/workflows/ci.yml/badge.svg)](https://github.com/BramVanroy/poetry-generation/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/BramVanroy/poetry-generation/branch/main/graph/badge.svg)](https://codecov.io/gh/BramVanroy/poetry-generation)
+[![Docs](https://github.com/BramVanroy/poetry-generation/actions/workflows/docs.yml/badge.svg)](https://bramvanroy.github.io/poetry-generation/)
+
 Generating poetry with LLMs. This project is a work in progress.
+
+## Documentation
+
+Full documentation is available at [bramvanroy.github.io/poetry-generation](https://bramvanroy.github.io/poetry-generation/).
 
 ## Installation
 
