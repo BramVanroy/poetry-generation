@@ -37,4 +37,3 @@ jobs:
           flags: py${{ matrix.python-version }}
           # Pull requests from forks have no access to the token.
           fail_ci_if_error: ${{ github.event.pull_request.head.repo.fork != true }}
-

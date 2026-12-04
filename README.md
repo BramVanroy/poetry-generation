@@ -12,6 +12,7 @@ Full documentation is available at [bramvanroy.github.io/poetry-generation](http
 
 ## Installation
 
+<!-- --8<-- [start:installation] -->
 Install [uv](https://docs.astral.sh/uv/) first. The project needs Python 3.11 or 3.12, and uv uses 3.12 by default.
 
 ```bash
@@ -20,9 +21,11 @@ cd poetry-generation
 uv sync
 uv run pre-commit install
 ```
+<!-- --8<-- [end:installation] -->
 
 ## Usage
 
+<!-- --8<-- [start:usage] -->
 `scripts/run_poet.py` writes a poem. It uses a topic model (an NMF file) of English. By default, it downloads one from the Hugging Face dataset [tenacity-erc/poetry-nmf-en](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en), which comes from [timvdc/poetry](https://github.com/timvdc/poetry).
 
 With the default settings it writes a six-line poem about "art" that starts with "An old, silent":
@@ -38,18 +41,22 @@ uv run python scripts/run_poet.py "The sea at night" -l 8-8-8-8 -r A-B-A-B --top
 ```
 
 To use your own topic model, make one with `build_nmf.py` (see "Scripts") and pass it with `--nmf-file`. Its words also limit which words can be used as rhyme words, so train it on a large English text. Use `--topic ""` for a poem without a topic. Fewer candidates per line (for example `-n 32`) is much faster but gives weaker poems. Run `--help` for all options.
+<!-- --8<-- [end:usage] -->
 
 ## Scripts
 
+<!-- --8<-- [start:scripts] -->
 Both scripts list their options with `--help`.
 
 | Script | What it does | Example |
 | --- | --- | --- |
 | `run_poet.py` | Writes a poem (see "Usage") | `uv run python scripts/run_poet.py` |
 | `build_nmf.py` | Trains a topic model (NMF) on a text file or Hugging Face dataset and saves it for `run_poet.py` | `uv run python scripts/build_nmf.py Salesforce/wikitext data/my_nmf.json.gz --dataset-config wikitext-103-raw-v1 --num-topics 100` |
+<!-- --8<-- [end:scripts] -->
 
 ## How it works
 
+<!-- --8<-- [start:how-it-works] -->
 The language model is never asked to write a poem. It continues the prompt as ordinary text, and the code controls the generation, so that the text follows the line lengths and the rhyme scheme.
 
 A poem is written one line at a time. The rhyme scheme sets the number of lines: "A-B-A-B" gives four lines. For each line, the steps are:
@@ -71,9 +78,11 @@ A poem is written one line at a time. The rhyme scheme sets the number of lines:
 6. Choice. The scores are scaled to the same range and combined with weights (set in `run_poet.py`). The candidate with the best total becomes the line.
 
 Then the next line starts at step 1, with the new line added to the prompt.
+<!-- --8<-- [end:how-it-works] -->
 
 ## Development
 
+<!-- --8<-- [start:development] -->
 | Command | What it does |
 | --- | --- |
 | `make test` | Run tests and doctests with coverage |
@@ -82,6 +91,7 @@ Then the next line starts at step 1, with the new line added to the prompt.
 | `make docs` | Live preview of the documentation |
 
 The version number comes from git tags such as `v1.2.3`.
+<!-- --8<-- [end:development] -->
 
 ## License
 

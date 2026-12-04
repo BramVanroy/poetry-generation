@@ -125,4 +125,6 @@ markdown_extensions:
 # Navigation structure for the generated docs site
 nav:
   - Home: index.md
+  - Usage: usage.md
+  - How it works: how-it-works.md
   - API reference: api.md
