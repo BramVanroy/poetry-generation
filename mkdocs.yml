@@ -1,6 +1,7 @@
 site_name: Poetry Generation
 site_description: Generating poetry with LLMs
 
+site_url: https://bramvanroy.github.io/poetry-generation/
 repo_url: https://github.com/BramVanroy/poetry-generation
 repo_name: BramVanroy/poetry-generation
 edit_uri: edit/main/docs/
