@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -22,31 +23,29 @@ class RhymeMetric(Metric):
     def score(self, line: str, past_lines: list[str]) -> Score:
         """Calculate the rhyme score of a line based on the rhyme scheme. It checks whether the last word of the line
         rhymes with the previous lines according to the rhyme scheme. If this is the first line of the rhyming scheme,
-        the score will be the number of rhyming words that can be found for it.
+        the score is log(1 + n), with n the number of rhyme options of its last word, at most 10.
 
         Args:
             line: The line to calculate the rhyme score of.
             past_lines: The best lines of the poem so far.
 
         Returns:
-            The rhyme score, or None for the first line of its letter.
+            The rhyme score, or None for the only line of its letter.
         """
-        if not past_lines:
-            return None
-        curr_line_idx = len(past_lines)
+        curr_line_idx = len(past_lines) if past_lines else 0
         curr_rhyme_letter = self.rhyme_scheme[curr_line_idx]
 
         first_rhyme_idx = self.rhyme_scheme.index(curr_rhyme_letter)
         is_first_rhyme = curr_line_idx == first_rhyme_idx
 
-        if is_first_rhyme:
+        if is_first_rhyme and self.rhyme_scheme.count(curr_rhyme_letter) == 1:
             score = None
+        elif is_first_rhyme:
+            score = math.log1p(min(len(self.rhymer.get_rhyme_options(Rhymer.last_word(line))), 10))
         else:
             score = float(Rhymer.rhymes(Rhymer.last_word(past_lines[first_rhyme_idx]), Rhymer.last_word(line)))
 
         return self.add_score(score)
 
     def batch_score(self, lines: list[str], past_lines: list[str]) -> list[Score]:
-        if not past_lines:
-            return None
         return [self.score(line, past_lines) for line in lines]

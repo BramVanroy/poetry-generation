@@ -55,9 +55,9 @@ class MetricCombinator:
         scores = [[] for _ in range(len(lines))]
         for metric in self.metrics:
             if metric.requires_past_lines:
-                if past_lines:
-                    metric_scores = metric.batch_score(lines, past_lines)
-                else:
+                # A metric that cannot score the first line of the poem returns None.
+                metric_scores = metric.batch_score(lines, past_lines or [])
+                if metric_scores is None:
                     continue
             elif metric.requires_full_poem:
                 if not poem_candidates:
