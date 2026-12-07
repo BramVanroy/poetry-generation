@@ -22,7 +22,7 @@ from poetry_gen.metrics.normalizer import MinMaxNormalizer
 from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
 
-NMF_REPO = "tenacity-erc/poetry-nmf-en"
+NMF_REPO = "tenacity-erc/poetry-nmf-en-gutenberg"
 NMF_FILENAME = "nmf_gutenberg_en_d100.json.gz"
 
 

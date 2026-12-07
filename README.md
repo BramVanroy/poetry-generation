@@ -40,7 +40,7 @@ uv run pre-commit install
 ## Usage
 
 <!-- --8<-- [start:usage] -->
-`scripts/run_poet.py` writes a poem. It uses a topic model (an NMF file) of English. By default, it downloads one from the Hugging Face dataset [tenacity-erc/poetry-nmf-en](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en), which was trained with `build_nmf.py` on English books from [Project Gutenberg](https://www.gutenberg.org/).
+`scripts/run_poet.py` writes a poem. It uses a topic model (an NMF file) of English. By default, it downloads one from the Hugging Face dataset [tenacity-erc/poetry-nmf-en-gutenberg](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en-gutenberg), which was trained with `build_nmf.py` on English books from [Project Gutenberg](https://www.gutenberg.org/). A model trained on web text from [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) is in [tenacity-erc/poetry-nmf-en-fw](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en-fw).
 
 With the default settings it writes a six-line poem about "sea" that starts with "An old, silent":
 
