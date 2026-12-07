@@ -23,7 +23,7 @@ from poetry_gen.poet import Poet
 from poetry_gen.rhymer import Rhymer
 
 NMF_REPO = "tenacity-erc/poetry-nmf-en"
-NMF_FILENAME = "nmf_fineweb_en_d100.json.gz"
+NMF_FILENAME = "nmf_gutenberg_en_d100.json.gz"
 
 
 def main(
@@ -36,7 +36,7 @@ def main(
     rhyme_scheme: Annotated[
         str, Option("-r", "--rhyme-scheme", help="One letter per line, separated by dashes, e.g. A-B-A.")
     ] = "A-B-A-B-C-B",
-    topic: Annotated[str, Option(help="One word that the poem is about. Use an empty string for no topic.")] = "art",
+    topic: Annotated[str, Option(help="One word that the poem is about. Use an empty string for no topic.")] = "sea",
     model_name: Annotated[str, Option("-m", "--model-name", help="Generative model.")] = "openai-community/gpt2",
     num_candidates: Annotated[
         int, Option("-n", "--num-candidates", help="Number of candidates that are generated per line.")

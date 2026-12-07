@@ -23,4 +23,4 @@ The version number comes from git tags such as `v1.2.3`.
 
 ## Credits
 
-The default topic model was trained on [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) (ODC-By 1.0).
+The default topic model was trained on English books from [Project Gutenberg](https://www.gutenberg.org/), through the dataset [sedthh/gutenberg_english](https://huggingface.co/datasets/sedthh/gutenberg_english).

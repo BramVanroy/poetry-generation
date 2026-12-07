@@ -40,9 +40,9 @@ uv run pre-commit install
 ## Usage
 
 <!-- --8<-- [start:usage] -->
-`scripts/run_poet.py` writes a poem. It uses a topic model (an NMF file) of English. By default, it downloads one from the Hugging Face dataset [tenacity-erc/poetry-nmf-en](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en), which was trained with `build_nmf.py` on [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb).
+`scripts/run_poet.py` writes a poem. It uses a topic model (an NMF file) of English. By default, it downloads one from the Hugging Face dataset [tenacity-erc/poetry-nmf-en](https://huggingface.co/datasets/tenacity-erc/poetry-nmf-en), which was trained with `build_nmf.py` on English books from [Project Gutenberg](https://www.gutenberg.org/).
 
-With the default settings it writes a six-line poem about "art" that starts with "An old, silent":
+With the default settings it writes a six-line poem about "sea" that starts with "An old, silent":
 
 ```bash
 uv run python scripts/run_poet.py

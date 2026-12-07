@@ -9,7 +9,7 @@ A poem is written one line at a time. The rhyme scheme sets the number of lines:
 3. Rules during generation. While the model writes, these rules change which next word it can pick:
     - A line stops as soon as it has the required number of syllables. Words that go over the limit are cut off.
     - A line cannot start with punctuation. From the second line on, it also cannot start in the middle of a word.
-    - The topic nudges the model towards words of that topic, such as "painting" for "art". This only happens when the model is unsure about the next word, so that the text stays fluent.
+    - The topic nudges the model towards words of that topic, such as "ship" for "sea". This only happens when the model is unsure about the next word, so that the text stays fluent.
     - If the line has to rhyme with an earlier line, then near the end of the line only rhyming words are allowed. For example, after a line that ends on "night", the last word must be a word such as "light" or "sight". The rhyme words come from the CMU pronouncing dictionary (American English) and are limited to common words.
 4. Filter. Candidates that end on a weak word (such as "the", "of" or "and") or on a broken word are removed, unless no candidate is left.
 5. Scores. Every candidate gets a score for each of these:
