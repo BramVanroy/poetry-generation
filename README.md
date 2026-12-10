@@ -57,6 +57,16 @@ uv run python scripts/run_poet.py "The sea at night" -l 8-8-8-8 -r A-B-A-B --top
 To use your own topic model, make one with `build_nmf.py` (see "Scripts") and pass it with `--nmf-file`. Its words also limit which words can be used as rhyme words, so train it on a large English text. Use `--topic ""` for a poem without a topic. Fewer candidates per line (for example `-n 32`) is much faster but gives weaker poems. Run `--help` for all options.
 <!-- --8<-- [end:usage] -->
 
+## Demo
+
+`app/` holds a Gradio demo for Hugging Face Spaces (ZeroGPU). It writes the poem line by line and shows the best candidates of every line with their scores. To run it locally:
+
+```bash
+uv run --with gradio==6.17.3 --with spaces python app/app.py
+```
+
+The workflow `sync-to-hf.yml` uploads the demo to the Space `BramVanroy/poetry-generation` on every push to `main` that changes `app/` or `src/poetry_gen/`. It needs the repository secret `HF_TOKEN` (a token with write access), and the repository variable `HF_SPACE_ID` can name another Space.
+
 ## Scripts
 
 <!-- --8<-- [start:scripts] -->

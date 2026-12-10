@@ -1,0 +1,8 @@
+huggingface-hub>=0.36,<1
+phyme==0.0.9
+pyphen>=0.14.0
+sentence-transformers>=3,<4
+spaces
+torch>=2.8,<3
+tqdm
+transformers>=4,<5
