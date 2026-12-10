@@ -395,6 +395,29 @@ def write_poem(
         )
 
 
+def match_form(rhyme_scheme: str, line_lengths: str) -> str | None:
+    """Find the form that has this rhyme scheme and these line lengths.
+
+    Example:
+        >>> match_form("abab", "8")
+        'Quatrain'
+        >>> match_form("A-B-A-B", "8-8-8-9") is None
+        True
+
+    Args:
+        rhyme_scheme: One letter per line.
+        line_lengths: Number of syllables per line.
+
+    Returns:
+        The name of the form, or None if no form matches.
+    """
+    try:
+        shape = parse_form(rhyme_scheme, line_lengths)
+    except gr.Error:
+        return None
+    return next((name for name, preset in FORMS.items() if parse_form(*preset) == shape), None)
+
+
 def reset_output(rhyme_scheme: str, line_lengths: str) -> tuple[str, str, str]:
     """Show an empty poem with the shape of the chosen form.
 
@@ -496,20 +519,20 @@ with gr.Blocks(title="Poetry without prompting") as demo:
     outputs = [poem, process, plain]
     gr.Examples(
         [
-            ["openai-community/gpt2", "The sea at night", "sea", "A-B-A-B", "8-8-8-8"],
-            ["openai-community/gpt2-medium", "In the garden", "garden", "A-A-B-B", "10-10-10-10"],
-            ["openai-community/gpt2-large", "There once was a", "", "A-A-B-B-A", "9-9-6-6-9"],
-            ["openai-community/gpt2", "", "winter", "A-B-C", "5-7-5"],
+            ["openai-community/gpt2", "The sea at night", "sea", "Quatrain", *FORMS["Quatrain"]],
+            ["openai-community/gpt2-medium", "In the garden", "garden", "Couplets", *FORMS["Couplets"]],
+            ["openai-community/gpt2-large", "There once was a", "", "Limerick", *FORMS["Limerick"]],
+            ["openai-community/gpt2", "", "winter", "Haiku (no rhyme)", *FORMS["Haiku (no rhyme)"]],
         ],
-        inputs=[model_id, prompt, topic, rhyme_scheme, line_lengths],
+        inputs=[model_id, prompt, topic, form, rhyme_scheme, line_lengths],
         label="Examples",
     )
     with gr.Accordion("How it works", open=False, elem_classes="pg-explainer"):
         gr.Markdown(HOW_IT_WORKS)
 
-    form.change(lambda name: FORMS[name], form, [rhyme_scheme, line_lengths]).then(
-        reset_output, [rhyme_scheme, line_lengths], outputs
-    )
+    form.input(lambda name: FORMS[name], form, [rhyme_scheme, line_lengths])
+    gr.on([rhyme_scheme.input, line_lengths.input], match_form, [rhyme_scheme, line_lengths], form)
+    gr.on([rhyme_scheme.change, line_lengths.change], reset_output, [rhyme_scheme, line_lengths], outputs)
     button.click(validate, [prompt, topic, rhyme_scheme, line_lengths]).success(
         reset_output, [rhyme_scheme, line_lengths], outputs
     ).then(write_poem, inputs, outputs)
