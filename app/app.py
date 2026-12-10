@@ -395,6 +395,29 @@ def write_poem(
         )
 
 
+def match_form(rhyme_scheme: str, line_lengths: str) -> str | None:
+    """Find the form that has this rhyme scheme and these line lengths.
+
+    Example:
+        >>> match_form("abab", "8")
+        'Quatrain'
+        >>> match_form("A-B-A-B", "8-8-8-9") is None
+        True
+
+    Args:
+        rhyme_scheme: One letter per line.
+        line_lengths: Number of syllables per line.
+
+    Returns:
+        The name of the form, or None if no form matches.
+    """
+    try:
+        shape = parse_form(rhyme_scheme, line_lengths)
+    except gr.Error:
+        return None
+    return next((name for name, preset in FORMS.items() if parse_form(*preset) == shape), None)
+
+
 def reset_output(rhyme_scheme: str, line_lengths: str) -> tuple[str, str, str]:
     """Show an empty poem with the shape of the chosen form.
 
@@ -412,6 +435,23 @@ def reset_output(rhyme_scheme: str, line_lengths: str) -> tuple[str, str, str]:
     return render_poem([], letters, lengths, "Ready to write."), render_process([], 0, []), ""
 
 
+HOW_IT_WORKS = """
+In today's age of LLMs that can seemingly do everything, you could just ask a chatbot for a sonnet and you get (something that resembles) a sonnet. This demo works the other way around. The language model is never given an explicit instruction to generate a poetic form. It does the only thing it was trained to do: continue a piece of text with a likely next word, and then the next. However, at every generation step we "constrain" the model to decide which tokens (~ words) to generate and which ones definitely to avoid. If we specify a topic, for instance, we want to give more weight to words that are semantically closer to that topic than does that are not. That gives us a generated line.
+
+But lines also have to fit within the broader constraints of the poetic form: the metrum (here simplified to number of syllables) and the rhyme scheme have to fit. But importantly lines also have to "make sense" in the grander semantics of the poem! So to find the best line that fits the creation, every line is created multiple times (e.g. 1000) with some sampling variation added. Each variation of the line is then scored on a number of metrics (below). The line that is most promising is chosen as the line that fits on that position. This process continues until the required number of lines for the poem is reached. (This also means that poems will often end rather abruptly - currently there is no mechanism to indicate to the model that it should end on a topical or prosodic high note.)
+
+The scores for each line are weighted (after much experimentation) and was done on English only and especially using gpt2. (Interestingly, I found that gpt2 is better suited than modern LLMs who are trained on more code and math and other types of data that might conflict with prose.) The metrics used are:
+
+- Line fluency (0.2): how natural is this line as a piece of English on its own? The model reads the line and measures how surprised it is by each word, on average. Less surprise is better. E.g. "The waves rolled in" scores well but "Waves the in rolled" does not. (An argument can be made that poetry should in fact be surprising, though I found that higher surprisal quickly turned poems into an incoherent mess)
+- Poem fluency (0.1): the same measure, applied to the whole poem so far plus the new line. A line can be fine on its own and still be an odd continuation, so this measure coherence too.
+- Last word fit (0.3): how surprising is the last word, given everything before it? The rhyme rule that forces rhyme words at the end of lines often causes odd continuations ("the ship sailed out into the bamboo"). Again, lower surprisal is preferred here.
+- Rhyme (0.4): does the line rhyme where the scheme says it should? This is simply a plain yes (1) or no (0). To make sure the first line of a rhyme actually leaves room for other lines to rhyme on it, that first line gets a score for how easy it makes the rhyme for the next line: a line ending on "blue" (dozens of potential rhyme words) scores higher than one ending on "orange". A letter that appears only once in the scheme gets no rhyme score.
+- Fits previous line (0.15): how close in meaning is the draft to the line before it? A separate model (all-MiniLM-L6-v2) turns each text into a list of numbers (vector) that represents its meaning, and the score is the similarity between the two lists. "The tide went out" and "the beach lay bare" are close. "The tide went out" and "my tax return is due" (😔) are not.
+- Fits the poem (0.15): the same, but compared with the whole poem so far. This keeps the poem on one subject over several lines and adds another way to measure coherence.
+- Syllable count (0.3): how close is the line to the required number of syllables? A perfect match scores 1. Each syllable too many or too few lowers the score in proportion to the target, so being one off in a 6-syllable line costs more than in an 11-syllable line.
+
+The first line has no earlier lines, so the scores that compare with the poem so far (poem fluency, last word fit and the two meaning scores) do not apply to it. In the overview, those cells are striped.
+"""
 CSS = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
 THEME = gr.themes.Soft(
     primary_hue="indigo",
@@ -426,10 +466,12 @@ HEAD = (
 
 with gr.Blocks(title="Poetry without prompting") as demo:
     gr.HTML(
-        '<div class="pg-hero"><h1>Poetry without prompting</h1><p>The language model never gets the instruction to'
-        " write a poem. It continues your prompt as ordinary text, while the decoder enforces the syllable count and"
-        " the rhyme. For every line it samples many candidates, scores each of them on fluency, rhyme, meaning and"
-        ' meter, and keeps the best one. <a href="https://github.com/BramVanroy/poetry-generation" target="_blank">'
+        '<div class="pg-hero"><h1>Poetry without prompting</h1><p>Instead of prompting an LLM to write a poem with'
+        " specific instructions, this work investigates how we can force the model to generate poetic text by steering"
+        " it programmatically. By scoring factors like rhyme, coherence, meaning and fluency, and by disallowing"
+        " specific tokens or encouraging others at each generation step, the model is forced to write text like its"
+        " poetic alter-ego! (See the bottom of the page for more details.)"
+        ' <a href="https://github.com/BramVanroy/poetry-generation" target="_blank">'
         'Code</a> · <a href="https://bramvanroy.github.io/poetry-generation/how-it-works/" target="_blank">'
         "How it works</a></p></div>"
     )
@@ -479,18 +521,20 @@ with gr.Blocks(title="Poetry without prompting") as demo:
     outputs = [poem, process, plain]
     gr.Examples(
         [
-            ["openai-community/gpt2", "The sea at night", "sea", "A-B-A-B", "8-8-8-8"],
-            ["openai-community/gpt2-medium", "In the garden", "garden", "A-A-B-B", "10-10-10-10"],
-            ["openai-community/gpt2-large", "There once was a", "", "A-A-B-B-A", "9-9-6-6-9"],
-            ["openai-community/gpt2", "", "winter", "A-B-C", "5-7-5"],
+            ["openai-community/gpt2", "The sea at night", "sea", "Quatrain", *FORMS["Quatrain"]],
+            ["openai-community/gpt2-medium", "In the garden", "garden", "Couplets", *FORMS["Couplets"]],
+            ["openai-community/gpt2-large", "There once was a", "", "Limerick", *FORMS["Limerick"]],
+            ["openai-community/gpt2", "", "winter", "Haiku (no rhyme)", *FORMS["Haiku (no rhyme)"]],
         ],
-        inputs=[model_id, prompt, topic, rhyme_scheme, line_lengths],
+        inputs=[model_id, prompt, topic, form, rhyme_scheme, line_lengths],
         label="Examples",
     )
+    with gr.Accordion("How it works", open=False, elem_classes="pg-explainer"):
+        gr.Markdown(HOW_IT_WORKS)
 
-    form.change(lambda name: FORMS[name], form, [rhyme_scheme, line_lengths]).then(
-        reset_output, [rhyme_scheme, line_lengths], outputs
-    )
+    form.input(lambda name: FORMS[name], form, [rhyme_scheme, line_lengths])
+    gr.on([rhyme_scheme.input, line_lengths.input], match_form, [rhyme_scheme, line_lengths], form)
+    gr.on([rhyme_scheme.change, line_lengths.change], reset_output, [rhyme_scheme, line_lengths], outputs)
     button.click(validate, [prompt, topic, rhyme_scheme, line_lengths]).success(
         reset_output, [rhyme_scheme, line_lengths], outputs
     ).then(write_poem, inputs, outputs)
