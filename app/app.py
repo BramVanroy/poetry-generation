@@ -466,10 +466,12 @@ HEAD = (
 
 with gr.Blocks(title="Poetry without prompting") as demo:
     gr.HTML(
-        '<div class="pg-hero"><h1>Poetry without prompting</h1><p>The language model never gets the instruction to'
-        " write a poem. It continues your prompt as ordinary text, while the decoder enforces the syllable count and"
-        " the rhyme. For every line it samples many candidates, scores each of them on fluency, rhyme, meaning and"
-        ' meter, and keeps the best one. <a href="https://github.com/BramVanroy/poetry-generation" target="_blank">'
+        '<div class="pg-hero"><h1>Poetry without prompting</h1><p>Instead of prompting an LLM to write a poem with'
+        " specific instructions, this work investigates how we can force the model to generate poetic text by steering"
+        " it programmatically. By scoring factors like rhyme, coherence, meaning and fluency, and by disallowing"
+        " specific tokens or encouraging others at each generation step, the model is forced to write text like its"
+        " poetic alter-ego! (See the bottom of the page for more details.)"
+        ' <a href="https://github.com/BramVanroy/poetry-generation" target="_blank">'
         'Code</a> · <a href="https://bramvanroy.github.io/poetry-generation/how-it-works/" target="_blank">'
         "How it works</a></p></div>"
     )
