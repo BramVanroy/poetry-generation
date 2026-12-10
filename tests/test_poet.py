@@ -137,3 +137,22 @@ def test_later_line_of_a_rhyme_group_gets_the_unused_rhyme_options(monkeypatch: 
     poet.generate_poem("Down")
 
     assert received == [None, None, ["alarm", "charm", "harm"], ["charm", "harm"]]
+
+
+def test_iter_poem_yields_each_line_with_its_ranked_candidates(monkeypatch: pytest.MonkeyPatch):
+    poet = Poet(
+        model_or_model_name=tiny_model(),
+        tokenizer=tiny_tokenizer(),
+        rhymer=Rhymer(allowed_words={"farm", "harm", "alarm", "charm"}),
+        combined_metrics=MetricCombinator([LineLengthMetric()], SimpleAggregator()),
+        rhyme_scheme="AA",
+    )
+    candidates = iter([["the farm", "Down on the Farm."], ["no harm", "she raised the alarm"]])
+    monkeypatch.setattr(poet, "_generate_line_candidates", lambda *args, **kwargs: next(candidates))
+
+    lines = list(poet.iter_poem("Down"))
+
+    assert [line.text for line in lines] == ["Down on the Farm.", "she raised the alarm"]
+    assert [line.rhyme_words for line in lines] == [None, ["alarm", "charm", "harm"]]
+    assert [cand.text for cand in lines[1].candidates] == ["she raised the alarm", "no harm"]
+    assert lines[1].candidates[0].metric_scores[0].value == len("she raised the alarm")

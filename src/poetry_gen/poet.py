@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from os import PathLike
 
@@ -12,9 +13,8 @@ from transformers import (
     StoppingCriteriaList,
 )
 
-from poetry_gen.metrics import SyllableCountMetric
+from poetry_gen.metrics import Score, SyllableCountMetric
 from poetry_gen.metrics.combine_metrics import MetricCombinator
-from poetry_gen.poem import Poem
 from poetry_gen.processors.disable_eos import DisableEosLogits
 from poetry_gen.processors.no_start_punct_logits import NoStartPunctLogits
 from poetry_gen.processors.prior_logits import InfusePriorLogits
@@ -22,6 +22,39 @@ from poetry_gen.processors.rhyme_bias_logits import RhymeBiasLogitsProcessor
 from poetry_gen.processors.syll_count_stop import MaxSyllLineStopper
 from poetry_gen.rhymer import Rhymer, cmu_rhyme_keys
 from poetry_gen.utils import WEAK_LINE_END_WORDS, auto_batch_size_reduction, naive_count_syllables
+
+
+@dataclass
+class ScoredLine:
+    """A line candidate with its combined score and its score per metric.
+
+    Args:
+        text: The candidate.
+        score: The combined score of all metrics.
+        metric_scores: The score of each metric, with the normalized value in `norm_value` if the metrics use a
+            normalizer.
+    """
+
+    text: str
+    score: float
+    metric_scores: list[Score]
+
+
+@dataclass
+class PoemLine:
+    """A chosen line of a poem with the candidates it was chosen from.
+
+    Args:
+        index: Index of the line in the poem.
+        text: The chosen line.
+        rhyme_words: The words that the line had to end on, or None if the end of the line was free.
+        candidates: All scored candidates, best first. The first one is the chosen line.
+    """
+
+    index: int
+    text: str
+    rhyme_words: list[str] | None
+    candidates: list[ScoredLine]
 
 
 @dataclass
@@ -260,46 +293,118 @@ class Poet:
         else:
             return curr_line_len_goal - num_syllables
 
-    def choose_best_line(self, line_candidates: list[str], line_idx: str, past_lines: list[str] | None) -> str:
+    def rank_candidates(
+        self, line_candidates: list[str], line_idx: int, past_lines: list[str] | None
+    ) -> list[ScoredLine]:
+        """Score the candidates of a line and sort them from best to worst. The last word of the best candidate
+        becomes a used rhyme word of its rhyme letter, so that later lines with that letter do not repeat it.
+        Candidates that end on a weak word (such as "the") or on a word fragment are left out, unless no candidate
+        is left.
+
+        Args:
+            line_candidates: The candidates of the line.
+            line_idx: Index of the line in the poem.
+            past_lines: The lines of the poem before this line.
+
+        Returns:
+            The scored candidates, best first.
+        """
         if self.verbose:
             print(f"Choosing best line for line {line_idx}...")
-        rhyme_letter = self.rhyme_scheme[line_idx]
-        # Leave out lines that end on a weak word (such as "the") or on a word fragment, unless no line is left.
         line_candidates = [
             line
             for line in line_candidates
             if (word := Rhymer.last_word(line)) not in WEAK_LINE_END_WORDS and word in cmu_rhyme_keys()[0]
         ] or line_candidates
 
-        scores = self.combined_metrics.batch_score(line_candidates, past_lines=past_lines)
+        aggregator = self.combined_metrics.score_aggregator
+        metric_scores = self.combined_metrics.batch_score(line_candidates, past_lines=past_lines, aggregate=False)
+        ranked = sorted(
+            (
+                ScoredLine(text=line, score=aggregator(scores), metric_scores=scores)
+                for line, scores in zip(line_candidates, metric_scores, strict=True)
+            ),
+            key=lambda cand: cand.score,
+            reverse=aggregator.consider_higher_better,
+        )
 
         if self.verbose:
             print(f"Scores for line {line_idx}:")
-            for line, score in zip(line_candidates, scores, strict=False):
-                print(f"  - '{line}': {score}")
+            for cand in ranked:
+                print(f"  - '{cand.text}': {cand.score}")
 
-        higher_is_better = self.combined_metrics.score_aggregator.consider_higher_better
-        cand_scores = zip(line_candidates, scores, strict=False)
-        cand_scores = sorted(cand_scores, key=lambda x: x[1], reverse=higher_is_better)
-
-        best_line = cand_scores[0][0]
-
-        # Add last word to the rhyme words for this letter
-        self.chosen_rhyme_words[rhyme_letter].add(best_line.split()[-1].strip().lower())
+        best_line = ranked[0].text
+        self.chosen_rhyme_words[self.rhyme_scheme[line_idx]].add(best_line.split()[-1].strip().lower())
 
         if self.verbose:
             print(f"Finished choosing best line for line {line_idx}: '{best_line}'!")
 
-        return best_line
+        return ranked
+
+    def choose_best_line(self, line_candidates: list[str], line_idx: int, past_lines: list[str] | None) -> str:
+        return self.rank_candidates(line_candidates, line_idx, past_lines)[0].text
+
+    def iter_poem(
+        self,
+        prompt: str,
+        topic: str | None = None,
+        **gen_kwargs,
+    ) -> Iterator[PoemLine]:
+        """Generate a poem line by line and yield every line as soon as it is chosen, together with all scored
+        candidates. Each line continues the best candidates of the earlier lines. The rhyme scheme sets the number
+        of lines: "AABB" gives four lines.
+
+        Args:
+            prompt: Text that starts the first line.
+            topic: Topic that steers the generation. Requires `nmf_file`.
+            **gen_kwargs (Any): Keyword arguments for the `generate` call of the model. `max_new_tokens` is 50 per line
+                by default.
+
+        Yields:
+            One `PoemLine` per line of the poem.
+        """
+        gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
+        self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
+        best_lines = []
+
+        for line_idx in range(len(self.rhyme_scheme)):
+            if self.verbose:
+                print(f"Generating line {line_idx}...")
+            rhyme_words = None
+            if line_idx == 0:
+                # The first line completes the prompt, so the prompt is part of the line.
+                line_prompt = prompt
+            else:
+                line_prompt = " ".join(best_lines)
+                first_rhyme_idx = self.rhyme_scheme.index(self.rhyme_scheme[line_idx])
+                if first_rhyme_idx < line_idx:
+                    options = self.rhymer.get_rhyme_options(Rhymer.last_word(best_lines[first_rhyme_idx]))
+                    rhyme_words = [
+                        word for word in options if word not in self.chosen_rhyme_words[self.rhyme_scheme[line_idx]]
+                    ]
+
+            line_cands = self._generate_line_candidates(
+                line_prompt,
+                topic=topic,
+                line_idx=line_idx,
+                syll_len=self.line_lengths[line_idx],
+                rhyme_words=rhyme_words,
+                only_return_generation=line_idx > 0,
+                **gen_kwargs,
+            )
+            ranked = self.rank_candidates(line_cands, line_idx, best_lines or None)
+            best_lines.append(ranked[0].text)
+            if self.verbose:
+                print(f"Finished generating line {line_idx}!")
+            yield PoemLine(index=line_idx, text=ranked[0].text, rhyme_words=rhyme_words, candidates=ranked)
 
     def generate_poem(
         self,
         prompt: str,
         topic: str | None = None,
         **gen_kwargs,
-    ) -> Poem:
-        """Generate a poem line by line. Each line continues the best candidates of the earlier lines. The rhyme
-        scheme sets the number of lines: "AABB" gives four lines.
+    ) -> str:
+        """Generate a poem line by line with `iter_poem`.
 
         Args:
             prompt: Text that starts the first line.
@@ -310,44 +415,4 @@ class Poet:
         Returns:
             The poem as a string with one line of text per poem line.
         """
-        gen_kwargs["max_new_tokens"] = gen_kwargs.get("max_new_tokens", 50)
-        self.chosen_rhyme_words = {letter: set() for letter in self.rhyme_scheme}
-
-        # Complete the first line
-        if self.verbose:
-            print("Completing the first line...")
-        # TODO: check if prompt already has the right length
-        # fill_up_prompt_len = self._verify_init_prompt(prompt)
-        first_line_cands = self._generate_line_candidates(
-            prompt, topic=topic, line_idx=0, syll_len=self.line_lengths[0], only_return_generation=False, **gen_kwargs
-        )
-        first_line = self.choose_best_line(first_line_cands, 0, None)
-        if self.verbose:
-            print("Finished completing the first line!")
-
-        best_lines = [first_line]
-
-        for line_idx in range(1, len(self.rhyme_scheme)):
-            if self.verbose:
-                print(f"Generating line {line_idx}...")
-            past_lines = best_lines[:line_idx]
-
-            poem_so_far = " ".join(best_lines)
-            syll_len = self.line_lengths[line_idx]
-            first_rhyme_idx = self.rhyme_scheme.index(self.rhyme_scheme[line_idx])
-            rhyme_words = None
-            if first_rhyme_idx < line_idx:
-                options = self.rhymer.get_rhyme_options(Rhymer.last_word(best_lines[first_rhyme_idx]))
-                rhyme_words = [
-                    word for word in options if word not in self.chosen_rhyme_words[self.rhyme_scheme[line_idx]]
-                ]
-            line_cands = self._generate_line_candidates(
-                poem_so_far, topic=topic, line_idx=line_idx, syll_len=syll_len, rhyme_words=rhyme_words, **gen_kwargs
-            )
-            best_line = self.choose_best_line(line_cands, line_idx, past_lines)
-            best_lines.append(best_line)
-            if self.verbose:
-                print(f"Finished generating line {line_idx}!")
-
-        poem_so_far = "\n".join(best_lines)
-        return poem_so_far
+        return "\n".join(line.text for line in self.iter_poem(prompt, topic=topic, **gen_kwargs))

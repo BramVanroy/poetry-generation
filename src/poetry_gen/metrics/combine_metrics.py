@@ -30,12 +30,14 @@ class MetricCombinator:
         self,
         lines: list[str],
         past_lines: list[str] | None = None,
+        aggregate: bool = True,
     ) -> list[list[Score]] | list[float]:
         """Score a batch of texts using the metrics in the combinator.
 
         Args:
             lines: A list of lines.
             past_lines: Optional past lines in the poem.
+            aggregate: Whether to combine the scores of each text with the aggregator, if there is one.
 
         Returns:
             Either a list (one for each text) of lists of Score items (one for each metric), or a list of float
@@ -98,7 +100,7 @@ class MetricCombinator:
                     norm_scores[line_idx].append(norm_group[line_idx])
             scores = norm_scores
 
-        if self.score_aggregator is None:
+        if self.score_aggregator is None or not aggregate:
             return scores
         else:
             # Aggregate the scores for each text using the provided aggregator.

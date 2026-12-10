@@ -1,0 +1,52 @@
+name: Sync demo to Hugging Face Spaces
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "src/poetry_gen/**"
+      - ".github/workflows/sync-to-hf.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  # Set the repository variable HF_SPACE_ID to sync to another Space.
+  SPACE_ID: ${{ vars.HF_SPACE_ID || 'BramVanroy/poetry-generation' }}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      # The Space only receives the app folder, so the package goes next to app.py.
+      - run: cp -r src/poetry_gen app/poetry_gen
+      - name: Upload the app folder to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          uvx --from "huggingface-hub>=0.36,<1" python - <<'EOF'
+          import os
+
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.create_repo(os.environ["SPACE_ID"], repo_type="space", space_sdk="gradio", exist_ok=True)
+          api.upload_folder(
+              folder_path="app",
+              repo_id=os.environ["SPACE_ID"],
+              repo_type="space",
+              commit_message=f"Sync with GitHub commit {os.environ['GITHUB_SHA'][:7]}",
+              delete_patterns=["*.py", "*.css", "*.txt", "*.md"],
+              ignore_patterns=["**/__pycache__/**"],
+          )
+          EOF
